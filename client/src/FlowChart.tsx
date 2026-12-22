@@ -100,6 +100,7 @@ export function FlowChart({ view, selected }: { view: FlowView; selected: string
         nodesFocusable={false}
         edgesFocusable={false}
         elementsSelectable={false}
+        paneClickDistance={5}
         colorMode="dark"
       >
         <Background gap={20} />
