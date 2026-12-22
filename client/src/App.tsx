@@ -3,6 +3,7 @@ import type { FlowView, ProjectTree } from '../../server/flows.ts';
 import { useChanges, useLoad } from './api.ts';
 import { FlowChart } from './FlowChart.tsx';
 import { usePlace } from './place.ts';
+import { ExportPdf } from './PrintSheet.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Failure } from './ui.tsx';
 
@@ -26,6 +27,7 @@ export function App() {
         {flow.data && (
           <ReactFlowProvider key={`${place.project}/${place.flow}`}>
             <FlowChart view={flow.data} selected={place.node} />
+            <ExportPdf view={flow.data} />
           </ReactFlowProvider>
         )}
       </main>

@@ -35,7 +35,7 @@ function createServer(): McpServer {
   }, ({ project }) => answer(() => flows.listFlows(project)));
 
   server.registerTool('get_flow', {
-    description: 'Get a whole flow in the shape save_flow takes, plus the step numbers shown on the chart.',
+    description: 'Get a whole flow in the shape save_flow takes.',
     inputSchema: { project: Project, flow: Id },
   }, ({ project, flow }) => answer(() => flows.getFlow(project, flow)));
 

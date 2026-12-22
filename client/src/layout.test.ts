@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseFlow } from '../../server/model.ts';
-import { numberSteps } from '../../server/order.ts';
+import { mainPath } from '../../server/order.ts';
 import { layoutFlow, overlaps } from './layout.ts';
 
 const flow = parseFlow({
@@ -19,8 +19,8 @@ const flow = parseFlow({
   ],
 });
 
-test('steps are numbered along the main path', () => {
-  assert.deepEqual(numberSteps(flow), { validate: 1, record: 2, cache: 3, query: 4, merge: 5, store: 6, json: 7 });
+test('the main path is the longest way to an end', () => {
+  assert.deepEqual(mainPath(flow), ['validate', 'record', 'usable', 'cache', 'fresh', 'query', 'merge', 'store', 'json']);
 });
 
 test('a loop body does not become the main path', () => {
@@ -29,7 +29,7 @@ test('a loop body does not become the main path', () => {
     nodes: [{ id: 'more', title: 'More?', kind: 'decision' }, { id: 'a', title: 'a' }, { id: 'b', title: 'b' }, { id: 'c', title: 'c' }, { id: 'done', title: 'done', kind: 'end' }],
     edges: [{ from: 'more', to: 'a', label: 'Yes' }, { from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'more' }, { from: 'more', to: 'done', label: 'No' }],
   });
-  assert.deepEqual(numberSteps(loop), { done: 1, a: 2, b: 3, c: 4 });
+  assert.deepEqual(mainPath(loop), ['more', 'done']);
 });
 
 test('the path runs right, turns down, and runs back', () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Background, BaseEdge, ControlButton, Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, useReactFlow } from '@xyflow/react';
 import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
 import type { FlowView } from '../../server/flows.ts';
-import type { Kind } from '../../server/model.ts';
+import type { Flow, Kind } from '../../server/model.ts';
 import { layoutFlow } from './layout.ts';
 import type { Arrow } from './layout.ts';
 import { NodeNote } from './NodeNote.tsx';
@@ -10,7 +10,7 @@ import { go } from './place.ts';
 import type { Point } from './route.ts';
 
 type StepData = {
-  title: string; kind: string; number?: number; sources: string[]; expands: boolean;
+  title: string; kind: string; sources: string[]; expands: boolean;
   selected: boolean; open: () => void;
 };
 type StepNode = Node<StepData, 'step'>;
@@ -28,12 +28,8 @@ export function FlowChart({ view, selected }: { view: FlowView; selected: string
   const known = selected !== null && flow.nodes.some((n) => n.id === selected);
 
   const nodes = useMemo<StepNode[]>(() => {
-    const title = new Map(flow.nodes.map((n) => [n.id, n.title]));
     return flow.nodes.filter((n) => layout.boxes.has(n.id)).map((n) => {
       const box = layout.boxes.get(n.id)!;
-      const names = (type: string) => flow.edges.filter((e) => e.type === type && e.from === n.id).map((e) => title.get(e.to)!);
-      const reads = names('reads');
-      const writes = names('writes');
       return {
         id: n.id,
         type: 'step',
@@ -43,15 +39,14 @@ export function FlowChart({ view, selected }: { view: FlowView; selected: string
         data: {
           title: n.title,
           kind: n.kind,
-          number: view.numbers[n.id],
-          sources: [...(reads.length ? [reads.join(' · ')] : []), ...(writes.length ? [`Writes ${writes.join(' · ')}`] : [])],
+          sources: sourceLines(flow, n.id),
           expands: Boolean(n.subflow),
           selected: n.id === selected,
           open: () => go(project, flow.id, n.id),
         },
       };
     });
-  }, [view, flow, project, layout, selected]);
+  }, [flow, project, layout, selected]);
 
   const edges = useMemo<ArrowEdge[]>(() => layout.arrows.map((arrow, i) => {
     const lit = selected !== null && (arrow.edge.from === selected || arrow.edge.to === selected);
@@ -136,18 +131,36 @@ function freeSpace(area: DOMRect, note: DOMRect | undefined): { left: number; ri
   return left >= right ? { left: 0, right: left } : { left: note.right - area.left, right: area.width };
 }
 
+// The data a step touches, as shown under its title.
+export function sourceLines(flow: Flow, id: string): string[] {
+  const names = (type: string) => flow.edges.filter((e) => e.type === type && e.from === id)
+    .map((e) => flow.nodes.find((n) => n.id === e.to)!.title).join(' · ');
+  const reads = names('reads');
+  const writes = names('writes');
+  return [...(reads ? [reads] : []), ...(writes ? [`Writes ${writes}`] : [])];
+}
+
+// What is inside a step's box, on screen and on paper.
+export function StepFace({ title, kind, sources, expands }: { title: string; kind: Kind; sources: string[]; expands: boolean }) {
+  return (
+    <>
+      {kind === 'decision' && (
+        <svg className="diamond" viewBox="0 0 200 120" aria-hidden="true"><polygon points="100,1 199,60 100,119 1,60" /></svg>
+      )}
+      <span className="node-title">{title}</span>
+      {sources.map((s) => <span key={s} className="node-sources">{s}</span>)}
+      {expands && <span className="node-mark">Sub-flow</span>}
+    </>
+  );
+}
+
 function StepBox({ data }: NodeProps<StepNode>) {
   const kind = data.kind as Kind;
   return (
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <button type="button" className={`node ${kind}`} aria-pressed={data.selected} onClick={data.open}>
-        {kind === 'decision' && (
-          <svg className="diamond" viewBox="0 0 200 120" aria-hidden="true"><polygon points="100,1 199,60 100,119 1,60" /></svg>
-        )}
-        <span className="node-title">{data.number ? `${data.number}. ` : ''}{data.title}</span>
-        {data.sources.map((s) => <span key={s} className="node-sources">{s}</span>)}
-        {data.expands && <span className="node-mark">Sub-flow</span>}
+        <StepFace title={data.title} kind={kind} sources={data.sources} expands={data.expands} />
       </button>
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </>
@@ -174,7 +187,7 @@ function ArrowLine({ id, data }: EdgeProps<ArrowEdge>) {
   );
 }
 
-function rounded(points: Point[], radius = 8): string {
+export function rounded(points: Point[], radius = 8): string {
   let d = `M${points[0]!.x} ${points[0]!.y}`;
   for (let i = 1; i < points.length - 1; i += 1) {
     const [a, b, c] = [points[i - 1]!, points[i]!, points[i + 1]!];

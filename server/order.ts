@@ -1,5 +1,5 @@
-// The order a flow is read in. Shared with the client, so the number on the
-// chart and the number an agent sees are the same one. No node built-ins here.
+// The order a flow is read in. The client lays the chart out along it, so no node
+// built-ins here.
 import type { Flow } from './model.ts';
 
 function nextOf(flow: Flow): Map<string, string[]> {
@@ -41,28 +41,4 @@ export function mainPath(flow: Flow): string[] {
     return path;
   };
   return walk(start.id);
-}
-
-// Steps are numbered along the main path, then along the branches. The main
-// path's end gets a number too; decisions and early exits do not.
-export function numberSteps(flow: Flow): Record<string, number> {
-  const main = mainPath(flow);
-  const onMain = new Set(main);
-  const next = nextOf(flow);
-  const order = [...main];
-  const seen = new Set(order);
-  for (const id of order) {
-    for (const to of next.get(id) || []) {
-      if (!seen.has(to)) { seen.add(to); order.push(to); }
-    }
-  }
-  for (const n of flow.nodes) if (!seen.has(n.id)) order.push(n.id);
-
-  const kind = new Map(flow.nodes.map((n) => [n.id, n.kind]));
-  const numbers: Record<string, number> = {};
-  let count = 0;
-  for (const id of order) {
-    if (kind.get(id) === 'step' || (kind.get(id) === 'end' && onMain.has(id))) numbers[id] = ++count;
-  }
-  return numbers;
 }

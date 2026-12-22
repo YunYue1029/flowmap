@@ -178,6 +178,52 @@ button:hover { border-color: var(--border-strong); }
 .tip:hover .tip-text, .tip:focus-within .tip-text { visibility: visible; }
 .tip:has([aria-expanded='true']) .tip-text { visibility: hidden; }
 
+.export { position: absolute; z-index: 5; top: var(--space-4); left: var(--space-4); }
+
+/* Paper: always light, whatever the screen is. */
+@page { size: A4 landscape; margin: 12mm; }
+.print-sheet { display: none; }
+@media print {
+  html, body { height: auto; background: none; }
+  body:has(> .print-sheet) > #root { display: none; }
+  .print-sheet {
+    --bg: #ffffff;
+    --bg-2: #f6f7f9;
+    --border: #d5d8de;
+    --border-strong: #8d929c;
+    --line: #5c616b;
+    --text: #17181a;
+    --muted: #565a63;
+    --accent: #1d4ed8;
+    --decision: #6d4fd0;
+    color-scheme: light;
+    display: block;
+    color: var(--text);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+.print-sheet h1 { margin-bottom: var(--space-4); font-size: 20px; }
+.print-sheet h1 .quiet { font-size: 13px; font-weight: 400; }
+.print-sheet h2 { margin: var(--space-4) 0 var(--space-2); font-size: 15px; break-after: avoid; }
+.print-chart { break-after: page; }
+.print-frame { margin: 0 auto; break-inside: avoid; }
+.print-canvas { position: relative; }
+.print-canvas > svg { position: absolute; inset: 0; }
+.print-canvas marker path { fill: var(--line); }
+.print-line { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.print-canvas .line-label { transform: none; }
+.print-box { position: absolute; }
+.print-details { columns: 2; column-gap: 24px; font-size: 11px; }
+.print-details article { break-inside: avoid; margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: 7px; }
+.print-details h3 { font-size: 13px; }
+.print-details code { display: block; font-size: 10px; overflow-wrap: anywhere; }
+.print-details .description { margin-top: var(--space-2); }
+.print-details dl { margin: var(--space-2) 0 0; }
+.print-details dl > div { display: flex; gap: var(--space-2); }
+.print-details dt { flex: 0 0 56px; color: var(--muted); }
+.print-details dd { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+
 @media (max-width: 700px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .sidebar { max-height: 160px; border-right: none; border-bottom: 1px solid var(--border); }

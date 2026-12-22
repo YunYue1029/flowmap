@@ -84,6 +84,7 @@ export const Flow = z.object({
   });
 });
 
+export type Kind = z.infer<typeof Kind>;
 export type Location = z.infer<typeof Location>;
 export type Node = z.infer<typeof Node>;
 export type Edge = z.infer<typeof Edge>;

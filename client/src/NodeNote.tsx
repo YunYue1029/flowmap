@@ -29,11 +29,10 @@ export const NodeNote = forwardRef<HTMLElement, Props>(function NodeNote({ view,
   }, [onClose]);
 
   const shown = view.flow.nodes.find((n) => n.id === id);
-  const number = view.numbers[id];
   return (
     <aside className="note" ref={box} aria-label="Node details">
       <header {...drag}>
-        <h2>{number ? `${number}. ` : ''}{shown?.title ?? id}</h2>
+        <h2>{shown?.title ?? id}</h2>
         <Tooltip text="Close">
           <button type="button" className="icon" aria-label="Close" onClick={onClose}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>

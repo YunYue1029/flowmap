@@ -5,7 +5,6 @@ import { AppError } from './errors.ts';
 import * as folders from './folders.ts';
 import { parseFlow } from './model.ts';
 import type { Flow, Location, Node } from './model.ts';
-import { numberSteps } from './order.ts';
 import * as store from './store.ts';
 
 // flow is null when only the folders changed.
@@ -20,14 +19,13 @@ export type ProjectTree = {
   folders: string[];
   flows: (FlowSummary & { steps: { id: string; title: string }[] })[];
 };
-export type FlowView = { project: string; flow: Flow; numbers: Record<string, number> };
+export type FlowView = { project: string; flow: Flow };
 export type Neighbour = { ref: string; id: string; title: string; label: string };
 // path: the location with the project's name in front, the way a person says it.
 export type NodeLocation = Location & { path: string };
 export type NodeView = {
   ref: string;
   flow: { id: string; title: string };
-  number: number | null;
   node: Omit<Node, 'locations'>;
   before: Neighbour[];
   after: Neighbour[];
@@ -92,7 +90,7 @@ export function moveFlow(projectInput: string, id: string, folder: string | null
 
 export function getFlow(project: string, id: string): FlowView {
   const flow = store.readFlow(project, id);
-  return { project: store.findProject(project), flow, numbers: numberSteps(flow) };
+  return { project: store.findProject(project), flow };
 }
 
 // Without a folder, the flow stays wherever it is filed.
@@ -102,7 +100,7 @@ export function saveFlow(projectInput: string, input: unknown, folder?: string) 
   const project = store.writeFlow(projectInput, flow);
   if (folder !== undefined) folders.fileFlow(project, flow.id, folders.ensureFolder(project, folder));
   changes.emit('change', { project, flow: flow.id });
-  return { saved: `${project}/${flow.id}`, numbers: numberSteps(flow), missing_subflows: missingSubflows(project, flow) };
+  return { saved: `${project}/${flow.id}`, missing_subflows: missingSubflows(project, flow) };
 }
 
 export function updateNode(ref: string, patch: Partial<Omit<Node, 'id'>>) {
@@ -134,7 +132,6 @@ export function getNode(ref: string): NodeView {
   return {
     ref: `${project}/${flow.id}/${node.id}`,
     flow: { id: flow.id, title: flow.title },
-    number: numberSteps(flow)[node.id] ?? null,
     node: rest,
     before: into((t) => t === 'next'),
     after: out('next'),

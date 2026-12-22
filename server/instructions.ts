@@ -52,7 +52,4 @@ What makes a good flow:
   unless no code stands for it.
 - ids are kebab-case and permanent: retitle a node freely, but keep its id,
   because the user may have it written down.
-- Write titles and descriptions in the language the user is using.
-
-Step numbers come from the order and change when steps are added. Use
-references, not numbers, when precision matters.`;
+- Write titles and descriptions in the language the user is using.`;
