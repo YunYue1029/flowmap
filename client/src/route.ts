@@ -9,11 +9,13 @@ const DIRS = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
 const BEND = 6;
 const SHARED = 12;
 const CROSSING = 25;
+const JOINED = 0.5; // a unit shared with an arrow into the same box; a new line costs 1
 // Two arrows leaving from one side share a stub, and then nothing says which
 // label belongs to which. A long way round is better than that.
 const BUSY_SIDE = 40;
 
-type Use = { horizontal: boolean; to: string };
+// open: has no label, so others may join it.
+type Use = { dir: number; to: string; open: boolean };
 
 export class Router {
   private blocked = new Set<string>();
@@ -35,7 +37,7 @@ export class Router {
     }
   }
 
-  route(from: string, to: string): Point[] {
+  route(from: string, to: string, labelled: boolean): Point[] {
     const source = this.ports(from);
     const target = this.ports(to);
     const self = from === to;
@@ -55,7 +57,7 @@ export class Router {
     });
 
     for (let s = queue.pop(); s; s = queue.pop()) {
-      if (s.end >= 0) return this.finish(s, source[s.start]!, target[s.end]!, from, to);
+      if (s.end >= 0) return this.finish(s, source[s.start]!, target[s.end]!, from, to, !labelled);
       if (s.cost > best.get(`${s.x},${s.y},${s.dir}`)!) continue;
       target.forEach((p, side) => {
         if (self && side !== 1) return;
@@ -72,16 +74,29 @@ export class Router {
         if (x < this.min.x || y < this.min.y || x > this.max.x || y > this.max.y) return;
         const at = `${x},${y}`;
         if (this.blocked.has(at)) return;
-        let cost = s.cost + 1 + (dir === s.dir ? 0 : BEND);
-        for (const u of this.used.get(at) || []) {
-          // Arrows into the same box may merge on the way.
-          if (u.horizontal === (d.y === 0)) cost += u.to === to ? 1 : SHARED;
-          else cost += CROSSING;
-        }
+        const cost = s.cost + (dir === s.dir ? 0 : BEND) + this.step(s, at, dir, to);
         push({ x, y, dir, cost, prev: s, start: s.start, end: -1 });
       });
     }
     return [source[0]!, target[0]!]; // walled in: a straight line beats no line
+  }
+
+  // The price of one more unit in this direction. An arrow without a label may be
+  // joined by others into the same box, and sharing the rest of its way is cheaper
+  // than a line of its own. Joining a labelled one would borrow its label.
+  private step(s: State, at: string, dir: number, to: string): number {
+    const joins = (u: Use) => u.to === to && u.open;
+    const across = (u: Use) => u.dir % 2 !== dir % 2;
+    const uses = this.used.get(at) || [];
+    let cost = uses.some((u) => joins(u) && u.dir === dir) ? JOINED : 1;
+    for (const u of uses) {
+      if (across(u)) cost += joins(u) ? 0 : CROSSING;
+      else if (u.to !== to || (u.open && u.dir !== dir)) cost += SHARED;
+      else if (!u.open) cost += 1;
+    }
+    // Reaching an arrow is joining it. Only going straight on is crossing it.
+    if (dir === s.dir && (this.used.get(`${s.x},${s.y}`) || []).some((u) => joins(u) && across(u))) cost += CROSSING;
+    return cost;
   }
 
   // Which lanes a label at this place would cover, other than its own arrow's.
@@ -104,17 +119,19 @@ export class Router {
     return [{ x: b.x + b.w, y: cy }, { x: cx, y: b.y + b.h }, { x: b.x, y: cy }, { x: cx, y: b.y }];
   }
 
-  private finish(last: State, start: Point, end: Point, from: string, to: string): Point[] {
+  private finish(last: State, start: Point, end: Point, from: string, to: string, open: boolean): Point[] {
     const middle: Point[] = [];
     for (let s: State | null = last; s; s = s.prev) middle.unshift({ x: s.x, y: s.y });
     const points = simplify([start, ...middle, end]);
     this.sides.set(`${from}:${last.start}`, 'out');
     if (!this.sides.has(`${to}:${last.end}`)) this.sides.set(`${to}:${last.end}`, 'in');
     for (let i = 1; i < points.length; i += 1) {
-      const horizontal = points[i]!.y === points[i - 1]!.y;
-      for (const p of expand([points[i - 1]!, points[i]!])) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const dir = DIRS.findIndex((d) => d.x === Math.sign(b.x - a.x) && d.y === Math.sign(b.y - a.y));
+      for (const p of expand([a, b])) {
         const key = `${p.x},${p.y}`;
-        this.used.set(key, [...(this.used.get(key) || []).filter((u) => u.to !== to || u.horizontal !== horizontal), { horizontal, to }]);
+        this.used.set(key, [...(this.used.get(key) || []).filter((u) => u.to !== to || u.dir !== dir || u.open !== open), { dir, to, open }]);
       }
     }
     return points;

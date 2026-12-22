@@ -55,3 +55,19 @@ test('no box, arrow or label runs over another box', () => {
     }
   }
 });
+
+test('a branch joins the line it would meet anyway, instead of going round', () => {
+  const skip = parseFlow({
+    id: 'skip', title: 'Skip',
+    nodes: [...['a', 'b', 'c', 'copy', 'name', 'fill', 'save', 'end'].map((id) => ({ id, title: id })), { id: 'found', title: 'found?', kind: 'decision' }],
+    edges: [
+      { from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'found' }, { from: 'found', to: 'copy', label: 'Yes' }, { from: 'found', to: 'name', label: 'No' },
+      { from: 'copy', to: 'name' }, { from: 'name', to: 'fill' }, { from: 'fill', to: 'save' }, { from: 'save', to: 'end' },
+    ],
+  });
+  const { boxes, arrows } = layoutFlow(skip);
+  const { points } = arrows.find((a) => a.edge.from === 'found' && a.edge.to === 'name')!;
+  const found = boxes.get('found')!;
+  const name = boxes.get('name')!;
+  assert.ok(points.every((p) => p.y >= found.y && p.x <= name.x + name.w));
+});
