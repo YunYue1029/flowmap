@@ -30,7 +30,7 @@ function createServer(): McpServer {
   }, () => answer(() => listProjects()));
 
   server.registerTool('list_flows', {
-    description: 'List a project\'s flows: id, title, description, commit and folder.',
+    description: 'List a project\'s flows: id, title, description and commit.',
     inputSchema: { project: Project },
   }, ({ project }) => answer(() => flows.listFlows(project)));
 
@@ -51,10 +51,8 @@ function createServer(): McpServer {
         nodes: z.array(Node),
         edges: z.array(Edge),
       }),
-      folder: z.string().optional()
-        .describe('Sidebar folder to file the flow in, created if missing. Only when the user names one; omitted, the flow stays where it is.'),
     },
-  }, ({ project, flow, folder }) => answer(() => flows.saveFlow(project, flow, folder)));
+  }, ({ project, flow }) => answer(() => flows.saveFlow(project, flow)));
 
   server.registerTool('update_node', {
     description: 'Change some fields of one node. Omitted fields stay as they are; locations is replaced whole.',

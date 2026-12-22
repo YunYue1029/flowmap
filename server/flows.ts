@@ -2,21 +2,18 @@
 // thin callers of this file, so a person and an agent always see the same thing.
 import { EventEmitter } from 'node:events';
 import { AppError } from './errors.ts';
-import * as folders from './folders.ts';
 import { parseFlow } from './model.ts';
 import type { Flow, Location, Node } from './model.ts';
 import * as store from './store.ts';
 
-// flow is null when only the folders changed.
-export type Change = { project: string; flow: string | null };
+export type Change = { project: string; flow: string };
 export const changes = new EventEmitter<{ change: [Change] }>();
 changes.setMaxListeners(0);
 
-export type FlowSummary = { id: string; title: string; description: string; commit?: string; folder: string | null; error?: string };
+export type FlowSummary = { id: string; title: string; description: string; commit?: string; error?: string };
 // What the sidebar shows and searches.
 export type ProjectTree = {
   project: string;
-  folders: string[];
   flows: (FlowSummary & { steps: { id: string; title: string; subflow?: string }[] })[];
 };
 export type FlowView = { project: string; flow: Flow };
@@ -44,48 +41,17 @@ export function listFlows(projectInput: string): FlowSummary[] {
 }
 
 function projectTree(project: string): ProjectTree {
-  const { names, folderOf } = folders.listFolders(project);
   const flows = store.listFlowIds(project).map((id) => {
-    const folder = folderOf(id);
     try {
       const { title, description, commit, nodes } = store.readFlow(project, id);
-      return { id, title, description, commit, folder, steps: nodes.map((n) => ({ id: n.id, title: n.title, subflow: n.subflow && fullRef(project, n.subflow) })) };
+      return { id, title, description, commit, steps: nodes.map((n) => ({ id: n.id, title: n.title, subflow: n.subflow && fullRef(project, n.subflow) })) };
     } catch (err) {
       // One unreadable file must not hide every other flow.
       if (!(err instanceof AppError)) throw err;
-      return { id, title: id, description: '', folder, error: err.message, steps: [] };
+      return { id, title: id, description: '', error: err.message, steps: [] };
     }
   });
-  return { project, folders: names, flows: flows.sort((a, b) => a.title.localeCompare(b.title)) };
-}
-
-export function createFolder(projectInput: string, name: string) {
-  const project = store.findProject(projectInput);
-  const created = folders.createFolder(project, name);
-  changes.emit('change', { project, flow: null });
-  return { name: created };
-}
-
-export function renameFolder(projectInput: string, from: string, to: string) {
-  const project = store.findProject(projectInput);
-  const name = folders.renameFolder(project, from, to);
-  changes.emit('change', { project, flow: null });
-  return { name };
-}
-
-export function deleteFolder(projectInput: string, name: string) {
-  const project = store.findProject(projectInput);
-  folders.deleteFolder(project, name);
-  changes.emit('change', { project, flow: null });
-  return { deleted: name };
-}
-
-export function moveFlow(projectInput: string, id: string, folder: string | null) {
-  const project = store.findProject(projectInput);
-  store.readFlow(project, id);
-  folders.fileFlow(project, id, folder);
-  changes.emit('change', { project, flow: null });
-  return { flow: id, folder };
+  return { project, flows: flows.sort((a, b) => a.title.localeCompare(b.title)) };
 }
 
 export function getFlow(project: string, id: string): FlowView {
@@ -93,12 +59,9 @@ export function getFlow(project: string, id: string): FlowView {
   return { project: store.findProject(project), flow };
 }
 
-// Without a folder, the flow stays wherever it is filed.
-export function saveFlow(projectInput: string, input: unknown, folder?: string) {
+export function saveFlow(projectInput: string, input: unknown) {
   const flow = parseFlow(input);
-  if (folder !== undefined) folders.checkFolderName(folder);
   const project = store.writeFlow(projectInput, flow);
-  if (folder !== undefined) folders.fileFlow(project, flow.id, folders.ensureFolder(project, folder));
   changes.emit('change', { project, flow: flow.id });
   return { saved: `${project}/${flow.id}`, missing_subflows: missingSubflows(project, flow) };
 }
@@ -113,7 +76,6 @@ export function updateNode(ref: string, patch: Partial<Omit<Node, 'id'>>, commit
 export function deleteFlow(projectInput: string, id: string) {
   const project = store.findProject(projectInput);
   store.removeFlow(project, id);
-  folders.fileFlow(project, id, null);
   changes.emit('change', { project, flow: id });
   return { deleted: `${project}/${id}` };
 }

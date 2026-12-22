@@ -1,15 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Change } from '../../server/flows.ts';
 
-// Sends a change. The server announces it, and useChanges reloads what shows it.
-export function send(method: string, url: string, body?: object): Promise<unknown> {
-  return request(url, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
-}
-
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+async function get<T>(url: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, init);
+    res = await fetch(url);
   } catch {
     throw new Error('flowmap is not running.');
   }
@@ -28,7 +23,7 @@ export function useLoad<T>(url: string | null): Loaded<T> {
   const reload = useCallback(() => {
     if (!url) return;
     const turn = ++latest.current;
-    request<T>(url).then(
+    get<T>(url).then(
       (data) => {
         if (turn !== latest.current) return;
         // The same answer keeps the same object, so a refresh that changed
