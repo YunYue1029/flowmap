@@ -1,0 +1,7 @@
+node_modules/
+client/dist/
+# Every saved flow. They name code of other projects, so they stay local.
+data/
+.DS_Store
+# Working notes such as plans; they stay local.
+z/

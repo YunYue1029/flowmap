@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Background, BaseEdge, ControlButton, Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, useReactFlow } from '@xyflow/react';
+import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
+import type { FlowView } from '../../server/flows.ts';
+import type { Kind } from '../../server/model.ts';
+import { layoutFlow } from './layout.ts';
+import type { Arrow } from './layout.ts';
+import { NodeNote } from './NodeNote.tsx';
+import { go } from './place.ts';
+import type { Point } from './route.ts';
+
+type StepData = {
+  title: string; kind: string; number?: number; sources: string[]; expands: boolean;
+  selected: boolean; open: () => void;
+};
+type StepNode = Node<StepData, 'step'>;
+type ArrowEdge = Edge<{ arrow: Arrow; lit: boolean }, 'arrow'>;
+
+const nodeTypes = { step: StepBox };
+const edgeTypes = { arrow: ArrowLine };
+
+export function FlowChart({ view, selected }: { view: FlowView; selected: string | null }) {
+  const { flow, project } = view;
+  const { setViewport, getViewport } = useReactFlow();
+  const stage = useRef<HTMLDivElement>(null);
+  const note = useRef<HTMLElement>(null);
+  const layout = useMemo(() => layoutFlow(flow), [flow]);
+  const known = selected !== null && flow.nodes.some((n) => n.id === selected);
+
+  const nodes = useMemo<StepNode[]>(() => {
+    const title = new Map(flow.nodes.map((n) => [n.id, n.title]));
+    return flow.nodes.filter((n) => layout.boxes.has(n.id)).map((n) => {
+      const box = layout.boxes.get(n.id)!;
+      const names = (type: string) => flow.edges.filter((e) => e.type === type && e.from === n.id).map((e) => title.get(e.to)!);
+      const reads = names('reads');
+      const writes = names('writes');
+      return {
+        id: n.id,
+        type: 'step',
+        position: { x: box.x, y: box.y },
+        width: box.w,
+        height: box.h,
+        data: {
+          title: n.title,
+          kind: n.kind,
+          number: view.numbers[n.id],
+          sources: [...(reads.length ? [reads.join(' · ')] : []), ...(writes.length ? [`Writes ${writes.join(' · ')}`] : [])],
+          expands: Boolean(n.subflow),
+          selected: n.id === selected,
+          open: () => go(project, flow.id, n.id),
+        },
+      };
+    });
+  }, [view, flow, project, layout, selected]);
+
+  const edges = useMemo<ArrowEdge[]>(() => layout.arrows.map((arrow, i) => {
+    const lit = selected !== null && (arrow.edge.from === selected || arrow.edge.to === selected);
+    return { id: String(i), type: 'arrow', source: arrow.edge.from, target: arrow.edge.to, data: { arrow, lit }, zIndex: lit ? 1 : 0 };
+  }), [layout, selected]);
+
+  // Puts the selected step in the middle of the space the note leaves free.
+  const center = useCallback((duration: number) => {
+    const box = selected ? layout.boxes.get(selected) : undefined;
+    if (!box || !stage.current) return;
+    const area = stage.current.getBoundingClientRect();
+    const free = freeSpace(area, note.current?.getBoundingClientRect());
+    const zoom = Math.max(getViewport().zoom, 0.8);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    void setViewport({
+      x: (free.left + free.right) / 2 - (box.x + box.w / 2) * zoom,
+      y: area.height / 2 - (box.y + box.h / 2) * zoom,
+      zoom,
+    }, { duration: still ? 0 : duration });
+  }, [selected, layout, setViewport, getViewport]);
+  useEffect(() => { center(350); }, [center]);
+
+  const fit = useCallback(() => {
+    if (!stage.current) return;
+    const { width, height } = stage.current.getBoundingClientRect();
+    const { x, y, w, h } = layout.bounds;
+    const margin = 48;
+    const zoom = Math.min(1, Math.max(0.2, Math.min((width - 2 * margin) / w, (height - 2 * margin) / h)));
+    void setViewport({ x: width / 2 - (x + w / 2) * zoom, y: height / 2 - (y + h / 2) * zoom, zoom });
+  }, [layout, setViewport]);
+
+  const close = useCallback(() => go(project, flow.id), [project, flow.id]);
+
+  return (
+    <div className="chart" ref={stage}>
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onInit={() => { fit(); if (known) center(0); }}
+        minZoom={0.2}
+        maxZoom={2}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        elementsSelectable={false}
+        colorMode="dark"
+      >
+        <Background gap={20} />
+        <Controls showInteractive={false} showFitView={false} position="bottom-left">
+          <ControlButton onClick={fit} aria-label="Show the whole flow" title="Show the whole flow">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4v1.5H3.5V6zM10 2h4v4h-1.5V3.5H10zM2 10h1.5v2.5H6V14H2zM12.5 10H14v4h-4v-1.5h2.5z" /></svg>
+          </ControlButton>
+        </Controls>
+        <svg className="defs" aria-hidden="true">
+          <defs>
+            {['arrow', 'arrow-lit'].map((id) => (
+              <marker key={id} id={id} className={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 z" />
+              </marker>
+            ))}
+          </defs>
+        </svg>
+      </ReactFlow>
+      {selected !== null && (
+        <NodeNote key={flow.id} ref={note} view={view} id={selected} onClose={close} />
+      )}
+    </div>
+  );
+}
+
+// The wider side of the stage next to the note, or all of it when the note
+// leaves too little on either side.
+function freeSpace(area: DOMRect, note: DOMRect | undefined): { left: number; right: number } {
+  if (!note) return { left: 0, right: area.width };
+  const left = note.left - area.left;
+  const right = area.right - note.right;
+  if (Math.max(left, right) < 240) return { left: 0, right: area.width };
+  return left >= right ? { left: 0, right: left } : { left: note.right - area.left, right: area.width };
+}
+
+function StepBox({ data }: NodeProps<StepNode>) {
+  const kind = data.kind as Kind;
+  return (
+    <>
+      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <button type="button" className={`node ${kind}`} aria-pressed={data.selected} onClick={data.open}>
+        {kind === 'decision' && (
+          <svg className="diamond" viewBox="0 0 200 120" aria-hidden="true"><polygon points="100,1 199,60 100,119 1,60" /></svg>
+        )}
+        <span className="node-title">{data.number ? `${data.number}. ` : ''}{data.title}</span>
+        {data.sources.map((s) => <span key={s} className="node-sources">{s}</span>)}
+        {data.expands && <span className="node-mark">Sub-flow</span>}
+      </button>
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+    </>
+  );
+}
+
+function ArrowLine({ id, data }: EdgeProps<ArrowEdge>) {
+  const { arrow, lit } = data!;
+  const label = arrow.label;
+  return (
+    <>
+      <BaseEdge id={id} path={rounded(arrow.points)} className={lit ? 'line lit' : 'line'} markerEnd={`url(#${lit ? 'arrow-lit' : 'arrow'})`} />
+      {label && (
+        <EdgeLabelRenderer>
+          <span
+            className={lit ? 'line-label lit' : 'line-label'}
+            style={{ transform: `translate(${label.x}px, ${label.y}px)`, width: label.w, height: label.h }}
+          >
+            {arrow.edge.label}
+          </span>
+        </EdgeLabelRenderer>
+      )}
+    </>
+  );
+}
+
+function rounded(points: Point[], radius = 8): string {
+  let d = `M${points[0]!.x} ${points[0]!.y}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [a, b, c] = [points[i - 1]!, points[i]!, points[i + 1]!];
+    const before = toward(b, a, radius);
+    const after = toward(b, c, radius);
+    d += ` L${before.x} ${before.y} Q${b.x} ${b.y} ${after.x} ${after.y}`;
+  }
+  const end = points[points.length - 1]!;
+  return `${d} L${end.x} ${end.y}`;
+}
+
+const toward = (from: Point, to: Point, by: number): Point =>
+  ({ x: from.x + Math.sign(to.x - from.x) * by, y: from.y + Math.sign(to.y - from.y) * by });

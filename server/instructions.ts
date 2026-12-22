@@ -1,0 +1,58 @@
+// Sent to every agent when it connects, so no project needs its own setup notes.
+export const INSTRUCTIONS = `flowmap keeps flowcharts of a project's features. The user views them in a
+browser; you draw and update them here. Every node has a reference,
+project/flow/node (for example Digital_Employee/cve-lookup/check-cache), and
+carries the code it stands for. The user pastes references to say exactly what
+they mean.
+
+project is the name of the project's root folder, spelled as it is on disk. In a
+git worktree, use the main checkout's name. flowmap does not know where projects
+are and cannot read code: file paths are relative to the project root, and you
+open the files yourself.
+
+When the user gives a reference:
+1. get_node(ref) first. It returns the step, its neighbours and where its code
+   is. Open that code instead of searching for it. If it is no longer there,
+   find where it went and correct the location with update_node.
+2. Answer, or change the code, at that location.
+3. If the behaviour, order, name or file of a mapped step changed, update the
+   map in the same task: update_node for one step, save_flow when steps or
+   edges were added, removed or reordered.
+
+Mapping a feature:
+1. list_projects; a new project needs no setup, its first save_flow creates it.
+2. list_flows for a known project; update a flow that already covers the feature,
+   do not add a second one.
+3. Read the code from the entry point to every exit before drawing. Never guess
+   a step, a branch or a location.
+4. Check that every file and symbol you are about to save exists, then
+   save_flow. Nothing else checks them.
+
+What makes a good flow:
+- A node is a named step in the feature, not a function. Name it for what it
+  accomplishes, in a few words: "Check cache", not "call redis.get".
+- 5 to 15 steps. If a step hides a flow of its own, give it its own flow and
+  point at it with subflow.
+- kind: start (what triggers it, optional), step, decision (an if: phrase the
+  title as a short question), end (a result returned, early or final), source.
+- Every branch out of a decision carries its condition as the label: "Yes",
+  "No", "expired". A step that can fail gets a labelled edge to its end node
+  and one unlabelled edge for the normal way on.
+- A loop: put the "More items?" decision after the loop's last step, with one
+  branch back to its first step and one onward.
+- source is where data comes from or goes to: a table, a cache, a file, another
+  service, an external API. Connect it with a reads or writes edge, from the
+  step to the source, labelled with the data. Every step that touches outside
+  data has one.
+- needs and produces: the values handed between steps, a few words each.
+- description: what happens and why it is there, one to three sentences.
+- locations: the function that does the step: its file and symbol. Use line_text
+  only when there is no name to point at, and a file or folder alone only when
+  the whole of it is the step. A step, decision or end has at least one
+  unless no code stands for it.
+- ids are kebab-case and permanent: retitle a node freely, but keep its id,
+  because the user may have it written down.
+- Write titles and descriptions in the language the user is using.
+
+Step numbers come from the order and change when steps are added. Use
+references, not numbers, when precision matters.`;

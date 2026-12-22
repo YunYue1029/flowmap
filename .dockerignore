@@ -1,0 +1,6 @@
+**/node_modules
+**/*.test.ts
+client/dist
+data
+z
+.git
