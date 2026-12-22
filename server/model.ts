@@ -39,10 +39,14 @@ export const Edge = z.object({
   label: z.string().default('').describe('The branch condition, or the data read or written'),
 });
 
+export const Commit = z.string().regex(/^[0-9a-f]{7,40}$/, 'must be a commit hash of 7 to 40 characters, like "cf6c426"')
+  .describe('The project commit the whole flow was checked against: git rev-parse --short HEAD');
+
 export const Flow = z.object({
   id: Id,
   title: z.string().min(1).max(120),
   description: z.string().default(''),
+  commit: Commit.optional(),
   nodes: z.array(Node).min(1),
   edges: z.array(Edge).default([]),
 }).superRefine((flow, ctx) => {

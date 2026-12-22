@@ -27,7 +27,7 @@ In any project, wherever it is, ask your agent:
 
 > Map the CVE lookup in z/cve in flowmap.
 
-The flow appears in the browser. Click a step, copy its reference, and ask:
+The flow appears in the browser. Click a step, copy its ID, and ask:
 
 > Why does Digital_Employee/cve-lookup/check-cache run before the query?
 

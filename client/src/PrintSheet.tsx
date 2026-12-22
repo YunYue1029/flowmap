@@ -34,7 +34,7 @@ export function ExportPdf({ view }: { view: FlowView }) {
   };
   return (
     <>
-      <button type="button" className="export" onClick={print}>Export PDF</button>
+      <button type="button" onClick={print}>Export PDF</button>
       {printing && createPortal(<PrintSheet view={view} />, document.body)}
     </>
   );
@@ -48,7 +48,7 @@ function PrintSheet({ view: { project, flow } }: { view: FlowView }) {
   return (
     <div className="print-sheet">
       <section className="print-chart">
-        <h1>{flow.title} <span className="quiet">{project}</span></h1>
+        <h1>{flow.title} <span className="quiet">{project}{flow.commit && ` · commit ${flow.commit.slice(0, 7)}`}</span></h1>
         <Chart flow={flow} />
       </section>
       {flow.description && <p className="description">{flow.description}</p>}

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { AppError } from './errors.ts';
 import * as flows from './flows.ts';
 import { INSTRUCTIONS } from './instructions.ts';
-import { Edge, Id, Kind, Location, Node } from './model.ts';
+import { Commit, Edge, Id, Kind, Location, Node } from './model.ts';
 import { listProjects } from './store.ts';
 
 const Project = z.string().describe('Name of the project\'s root folder, like Digital_Employee. Not a path.');
@@ -30,7 +30,7 @@ function createServer(): McpServer {
   }, () => answer(() => listProjects()));
 
   server.registerTool('list_flows', {
-    description: 'List a project\'s flows: id, title, description and folder.',
+    description: 'List a project\'s flows: id, title, description, commit and folder.',
     inputSchema: { project: Project },
   }, ({ project }) => answer(() => flows.listFlows(project)));
 
@@ -47,6 +47,7 @@ function createServer(): McpServer {
         id: Id,
         title: z.string(),
         description: z.string().optional().describe('What the feature does, and what triggers it'),
+        commit: Commit.optional(),
         nodes: z.array(Node),
         edges: z.array(Edge),
       }),
@@ -66,8 +67,9 @@ function createServer(): McpServer {
       produces: z.string().optional(),
       locations: z.array(Location).optional(),
       subflow: Id.optional(),
+      commit: Commit.optional().describe('Current project commit. Only when the rest of the flow was checked against it too; omitted, the flow keeps its old one.'),
     },
-  }, ({ ref, ...patch }) => answer(() => flows.updateNode(ref, given(patch))));
+  }, ({ ref, commit, ...patch }) => answer(() => flows.updateNode(ref, given(patch), commit)));
 
   server.registerTool('get_node', {
     description: 'Look up a node reference the user gave: the step, what comes before and after it, its data sources, and where its code is, relative to the project root.',

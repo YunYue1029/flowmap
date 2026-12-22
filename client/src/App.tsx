@@ -1,6 +1,7 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import type { FlowView, ProjectTree } from '../../server/flows.ts';
 import { useChanges, useLoad } from './api.ts';
+import { CommitTag } from './CommitTag.tsx';
 import { FlowChart } from './FlowChart.tsx';
 import { usePlace } from './place.ts';
 import { ExportPdf } from './PrintSheet.tsx';
@@ -27,7 +28,10 @@ export function App() {
         {flow.data && (
           <ReactFlowProvider key={`${place.project}/${place.flow}`}>
             <FlowChart view={flow.data} selected={place.node} />
-            <ExportPdf view={flow.data} />
+            <div className="chart-actions">
+              <ExportPdf view={flow.data} />
+              <CommitTag commit={flow.data.flow.commit} />
+            </div>
           </ReactFlowProvider>
         )}
       </main>

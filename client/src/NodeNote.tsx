@@ -104,8 +104,9 @@ function CopyReference({ value }: { value: string }) {
   const copy = () => navigator.clipboard.writeText(value).then(() => setLabel('Copied'), () => setLabel('Could not copy'));
   return (
     <div className="reference">
+      <h3>ID</h3>
       <code>{value}</code>
-      <button type="button" onClick={copy} aria-label={`${label} reference`}>{label}</button>
+      <button type="button" onClick={copy} aria-label={`${label} ID`}>{label}</button>
     </div>
   );
 }

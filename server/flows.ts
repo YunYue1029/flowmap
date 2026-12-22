@@ -12,7 +12,7 @@ export type Change = { project: string; flow: string | null };
 export const changes = new EventEmitter<{ change: [Change] }>();
 changes.setMaxListeners(0);
 
-export type FlowSummary = { id: string; title: string; description: string; folder: string | null; error?: string };
+export type FlowSummary = { id: string; title: string; description: string; commit?: string; folder: string | null; error?: string };
 // What the sidebar shows and searches.
 export type ProjectTree = {
   project: string;
@@ -25,7 +25,7 @@ export type Neighbour = { ref: string; id: string; title: string; label: string 
 export type NodeLocation = Location & { path: string };
 export type NodeView = {
   ref: string;
-  flow: { id: string; title: string };
+  flow: { id: string; title: string; commit?: string };
   node: Omit<Node, 'locations'>;
   before: Neighbour[];
   after: Neighbour[];
@@ -48,8 +48,8 @@ function projectTree(project: string): ProjectTree {
   const flows = store.listFlowIds(project).map((id) => {
     const folder = folderOf(id);
     try {
-      const { title, description, nodes } = store.readFlow(project, id);
-      return { id, title, description, folder, steps: nodes.map((n) => ({ id: n.id, title: n.title })) };
+      const { title, description, commit, nodes } = store.readFlow(project, id);
+      return { id, title, description, commit, folder, steps: nodes.map((n) => ({ id: n.id, title: n.title })) };
     } catch (err) {
       // One unreadable file must not hide every other flow.
       if (!(err instanceof AppError)) throw err;
@@ -103,10 +103,11 @@ export function saveFlow(projectInput: string, input: unknown, folder?: string) 
   return { saved: `${project}/${flow.id}`, missing_subflows: missingSubflows(project, flow) };
 }
 
-export function updateNode(ref: string, patch: Partial<Omit<Node, 'id'>>) {
+// Without a commit the flow keeps its old one: the other steps were not checked.
+export function updateNode(ref: string, patch: Partial<Omit<Node, 'id'>>, commit?: string) {
   const { project, flow, node } = findNode(ref);
   const nodes = flow.nodes.map((n) => (n === node ? { ...n, ...patch, id: n.id } : n));
-  return saveFlow(project, { ...flow, nodes });
+  return saveFlow(project, { ...flow, nodes, commit: commit ?? flow.commit });
 }
 
 export function deleteFlow(projectInput: string, id: string) {
@@ -131,7 +132,7 @@ export function getNode(ref: string): NodeView {
     flow.edges.filter((e) => test(e.type) && e.to === node.id).map((e) => link(e.from, e.label));
   return {
     ref: `${project}/${flow.id}/${node.id}`,
-    flow: { id: flow.id, title: flow.title },
+    flow: { id: flow.id, title: flow.title, commit: flow.commit },
     node: rest,
     before: into((t) => t === 'next'),
     after: out('next'),

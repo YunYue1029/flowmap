@@ -1,6 +1,6 @@
 // Sent to every agent when it connects, so no project needs its own setup notes.
 export const INSTRUCTIONS = `flowmap keeps flowcharts of a project's features. The user views them in a
-browser; you draw and update them here. Every node has a reference,
+browser; you draw and update them here. Every node has a reference, its ID,
 project/flow/node (for example Digital_Employee/cve-lookup/check-cache), and
 carries the code it stands for. The user pastes references to say exactly what
 they mean.
@@ -18,6 +18,17 @@ When the user gives a reference:
 3. If the behaviour, order, name or file of a mapped step changed, update the
    map in the same task: update_node for one step, save_flow when steps or
    edges were added, removed or reordered.
+
+Is a flow up to date? Its commit is the project commit it was last checked
+against, and the user sees it beside the chart.
+- Before relying on a flow, compare it with git rev-parse --short HEAD. If they
+  differ, run git diff --stat <commit> HEAD -- <the files in its locations>.
+- Nothing changed there: the flow still holds; save the new commit. Something
+  changed: say so, check the affected steps, correct them, then save it.
+- Send commit with every save_flow. Never send a commit you did not check the
+  whole flow against. Work not yet committed is not in any commit: send HEAD,
+  and tell the user the flow is ahead of it.
+- No commit means it is unknown whether the flow is up to date.
 
 Mapping a feature:
 1. list_projects; a new project needs no setup, its first save_flow creates it.

@@ -163,8 +163,9 @@ button:hover { border-color: var(--border-strong); }
 .note-body > * + * { margin-top: var(--space-4); }
 .note-body:focus-visible { outline-offset: -2px; }
 .description { white-space: pre-line; }
-.reference { display: flex; align-items: center; gap: var(--space-2); }
-.reference code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reference { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
+.reference h3 { grid-column: 1 / -1; }
+.reference code { overflow-wrap: anywhere; }
 .open-subflow { display: block; }
 .code { display: grid; padding: var(--space-2) var(--space-3); overflow-wrap: anywhere; background: var(--bg); border-radius: 7px; }
 .code + .code { margin-top: var(--space-2); }
@@ -178,7 +179,8 @@ button:hover { border-color: var(--border-strong); }
 .tip:hover .tip-text, .tip:focus-within .tip-text { visibility: visible; }
 .tip:has([aria-expanded='true']) .tip-text { visibility: hidden; }
 
-.export { position: absolute; z-index: 5; top: var(--space-4); left: var(--space-4); }
+.chart-actions { position: absolute; z-index: 5; top: var(--space-4); left: var(--space-4); display: flex; align-items: center; gap: var(--space-2); }
+.chart-actions .tip-text { right: auto; left: 0; }
 
 /* Paper: always light, whatever the screen is. */
 @page { size: A4 landscape; margin: 12mm; }
