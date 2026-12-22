@@ -157,6 +157,13 @@ a.node-mark:hover { color: var(--bg); background: var(--accent); border-color: v
 .chart-actions { position: absolute; z-index: 5; top: var(--space-4); left: var(--space-4); right: var(--space-4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); pointer-events: none; }
 .chart-actions > * { pointer-events: auto; }
 .used-in { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
+.export { position: relative; display: flex; align-items: center; gap: var(--space-2); }
+.export > button { display: flex; align-items: center; gap: var(--space-1); }
+.export > button svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.5; }
+.export-failed { color: var(--red); }
+.menu { position: absolute; z-index: 20; top: calc(100% + var(--space-1)); left: 0; display: grid; min-width: 140px; padding: var(--space-1); background: var(--bg-3); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .5); }
+.menu button { padding: 6px var(--space-2); text-align: left; background: none; border-color: transparent; }
+.menu button:hover { background: var(--bg-2); }
 .chart-actions .tip-text { right: auto; left: 0; }
 
 /* Paper: always light, whatever the screen is. */
@@ -185,23 +192,12 @@ a.node-mark:hover { color: var(--bg); background: var(--accent); border-color: v
 .print-sheet h1 { margin-bottom: var(--space-4); font-size: 20px; }
 .print-sheet h1 .quiet { font-size: 13px; font-weight: 400; }
 .print-sheet h2 { margin: var(--space-4) 0 var(--space-2); font-size: 15px; break-after: avoid; }
-.print-chart { break-after: page; }
-.print-frame { margin: 0 auto; break-inside: avoid; }
-.print-canvas { position: relative; }
-.print-canvas > svg { position: absolute; inset: 0; }
-.print-canvas marker path { fill: var(--line); }
-.print-line { fill: none; stroke: var(--line); stroke-width: 1.5; }
-.print-canvas .line-label { transform: none; }
-.print-box { position: absolute; }
+.print-sheet > svg { display: block; margin: 0 auto; break-inside: avoid; }
+.print-text { break-before: page; }
 .print-details { columns: 2; column-gap: 24px; font-size: 11px; }
 .print-details article { break-inside: avoid; margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--border); border-radius: 7px; }
 .print-details h3 { font-size: 13px; }
-.print-details code { display: block; font-size: 10px; overflow-wrap: anywhere; }
-.print-details .description { margin-top: var(--space-2); }
-.print-details dl { margin: var(--space-2) 0 0; }
-.print-details dl > div { display: flex; gap: var(--space-2); }
-.print-details dt { flex: 0 0 56px; color: var(--muted); }
-.print-details dd { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.print-details .description { margin-top: var(--space-1); }
 
 @media (max-width: 700px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

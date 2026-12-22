@@ -117,7 +117,12 @@ function routeArrows(flow: Flow, main: string[], boxes: Map<string, Box>): Arrow
     .sort((a, b) => Number(onMain(b)) - Number(onMain(a)) || distance(a) - distance(b));
   const routed = edges.map((edge) => ({ edge, points: router.route(edge.from, edge.to) }));
 
-  const taken = [...boxes.values()];
+  // Labels keep off the boxes, and off the Sub-flow badge on a box's top edge.
+  const badges = flow.nodes.flatMap((n) => {
+    const box = n.subflow && boxes.get(n.id);
+    return box ? [{ x: box.x + box.w - 70, y: box.y - 10, w: 62, h: 20 }] : [];
+  });
+  const taken = [...boxes.values(), ...badges];
   return routed.map(({ edge, points }) => {
     const label = edge.label ? placeLabel(edge.label, points, taken, router) : null;
     if (label) taken.push(label);

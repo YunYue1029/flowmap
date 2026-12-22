@@ -2,11 +2,11 @@ import { ReactFlowProvider } from '@xyflow/react';
 import type { FlowView, ProjectTree } from '../../server/flows.ts';
 import { useChanges, useLoad } from './api.ts';
 import { CommitTag } from './CommitTag.tsx';
+import { Export } from './Export.tsx';
 import { FlowChart } from './FlowChart.tsx';
 import { usedIn } from './links.ts';
 import type { Link } from './links.ts';
 import { usePlace } from './place.ts';
-import { ExportPdf } from './PrintSheet.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Failure } from './ui.tsx';
 
@@ -33,7 +33,7 @@ export function App() {
           <ReactFlowProvider key={`${place.project}/${place.flow}`}>
             <FlowChart view={flow.data} tree={tree.data ?? NO_TREE} selected={place.node} />
             <div className="chart-actions">
-              <ExportPdf view={flow.data} />
+              <Export view={flow.data} tree={tree.data ?? NO_TREE} />
               <CommitTag commit={flow.data.flow.commit} />
               <UsedIn links={usedIn(tree.data ?? NO_TREE, flow.data.project, flow.data.flow.id)} />
             </div>

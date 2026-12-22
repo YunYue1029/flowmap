@@ -143,27 +143,18 @@ export function sourceLines(flow: Flow, id: string): string[] {
   return [...(reads ? [reads] : []), ...(writes ? [`Writes ${writes}`] : [])];
 }
 
-// What is inside a step's box, on screen and on paper.
-export function StepFace({ title, kind, sources, expands }: { title: string; kind: Kind; sources: string[]; expands: boolean }) {
-  return (
-    <>
-      {kind === 'decision' && (
-        <svg className="diamond" viewBox="0 0 200 120" aria-hidden="true"><polygon points="100,1 199,60 100,119 1,60" /></svg>
-      )}
-      <span className="node-title">{title}</span>
-      {sources.map((s) => <span key={s} className="node-sources">{s}</span>)}
-      {expands && <span className="node-mark">Sub-flow</span>}
-    </>
-  );
-}
-
 function StepBox({ data }: NodeProps<StepNode>) {
   const kind = data.kind as Kind;
   return (
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <button type="button" className={`node ${kind}`} aria-pressed={data.selected} onClick={data.open}>
-        <StepFace title={data.title} kind={kind} sources={data.sources} expands={data.expands && !data.subflow} />
+        {kind === 'decision' && (
+          <svg className="diamond" viewBox="0 0 200 120" aria-hidden="true"><polygon points="100,1 199,60 100,119 1,60" /></svg>
+        )}
+        <span className="node-title">{data.title}</span>
+        {data.sources.map((s) => <span key={s} className="node-sources">{s}</span>)}
+        {data.expands && !data.subflow && <span className="node-mark">Sub-flow</span>}
       </button>
       {data.subflow && (
         <a className="node-mark" href={data.subflow.href} title={data.subflow.title} aria-label={`Open sub-flow ${data.subflow.title}`}>Sub-flow</a>
