@@ -1,15 +1,16 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { PointerEvent, ReactNode } from 'react';
-import type { FlowView, Neighbour, NodeLocation, NodeView } from '../../server/flows.ts';
+import type { FlowView, Neighbour, NodeLocation, NodeView, ProjectTree } from '../../server/flows.ts';
 import { useChanges, useLoad } from './api.ts';
+import { subflowOf, withLinks } from './links.ts';
 import { hrefFor } from './place.ts';
 import { Failure, Tooltip } from './ui.tsx';
 
-type Props = { view: FlowView; id: string; onClose: () => void };
+type Props = { view: FlowView; tree: ProjectTree[]; id: string; onClose: () => void };
 
 // Floats over the chart: it scrolls inside itself and can be dragged by its
 // header, and the chart underneath keeps its full size.
-export const NodeNote = forwardRef<HTMLElement, Props>(function NodeNote({ view, id, onClose }, outer) {
+export const NodeNote = forwardRef<HTMLElement, Props>(function NodeNote({ view, tree, id, onClose }, outer) {
   const ref = `${view.project}/${view.flow.id}/${id}`;
   const node = useLoad<NodeView>(`/api/projects/${view.project}/flows/${view.flow.id}/nodes/${id}`);
   const box = useRef<HTMLElement>(null);
@@ -42,19 +43,26 @@ export const NodeNote = forwardRef<HTMLElement, Props>(function NodeNote({ view,
       <div className="note-body" ref={body} tabIndex={0} role="group" aria-label="Details">
         {node.error && <Failure message={node.error} retry={reload} />}
         {!node.data && !node.error && <p className="quiet" role="status">Loading…</p>}
-        {node.data && <Details key={ref} view={node.data} project={view.project} />}
+        {node.data && <Details key={ref} view={node.data} tree={tree} project={view.project} />}
       </div>
     </aside>
   );
 });
 
-function Details({ view, project }: { view: NodeView; project: string }) {
+function Details({ view, tree, project }: { view: NodeView; tree: ProjectTree[]; project: string }) {
   const { node } = view;
+  const subflow = subflowOf(tree, project, view.flow.id, node.id);
   return (
     <>
-      {node.description && <p className="description">{node.description}</p>}
+      {node.description && (
+        <p className="description">
+          {withLinks(tree, node.description).map((part, i) => (typeof part === 'string' ? part : <a key={i} href={part.href}>{part.title}</a>))}
+        </p>
+      )}
       <CopyReference value={view.ref} />
-      {node.subflow && <a className="open-subflow" href={hrefFor(project, node.subflow)}>Open sub-flow</a>}
+      {node.subflow && (
+        <Part title="Sub-flow">{subflow ? <a href={subflow.href}>{subflow.title}</a> : <p className="quiet">{node.subflow} is not drawn yet</p>}</Part>
+      )}
       {node.needs && <Part title="Needs"><p>{node.needs}</p></Part>}
       {node.produces && <Part title="Produces"><p>{node.produces}</p></Part>}
       <Links title="Reads" items={view.reads} />

@@ -4,6 +4,8 @@ import type { ProjectTree } from '../../server/flows.ts';
 import { send } from './api.ts';
 import type { Loaded } from './api.ts';
 import { Menu } from './Menu.tsx';
+import { nestFlows } from './nest.ts';
+import type { Nested } from './nest.ts';
 import { hrefFor } from './place.ts';
 import type { Place } from './place.ts';
 import { searchTree } from './search.ts';
@@ -68,8 +70,11 @@ function Project({ shown, all, searching, place }: ProjectProps) {
   const { drag, start } = useFlowDrag(project, (flow, folder) => {
     if (all.flows.find((f) => f.id === flow)?.folder !== folder) move(flow, folder);
   });
-  const row = (f: Found['flows'][number]) => (
-    <FlowRow key={f.id} flow={f} project={project} folders={folders} place={place} move={(folder) => move(f.id, folder)} grab={(e) => start(e, f.id, f.title)} />
+  const roots = nestFlows(project, shown.flows);
+  const row = ({ flow: f, children }: Nested<Found['flows'][number]>) => (
+    <FlowRow key={f.id} flow={f} project={project} folders={folders} place={place} move={(folder) => move(f.id, folder)} grab={(e) => start(e, f.id, f.title)}>
+      {children.length > 0 && <ul className="nested">{children.map(row)}</ul>}
+    </FlowRow>
   );
   return (
     <section className={drag?.over === null ? 'drop' : undefined} data-project={project}>
@@ -96,10 +101,10 @@ function Project({ shown, all, searching, place }: ProjectProps) {
           over={drag?.over === name}
           add={(flow) => move(flow, name)}
         >
-          {shown.flows.filter((f) => f.folder === name).map(row)}
+          {roots.filter((n) => n.flow.folder === name).map(row)}
         </Folder>
       ))}
-      <ul>{shown.flows.filter((f) => f.folder === null).map(row)}</ul>
+      <ul>{roots.filter((n) => n.flow.folder === null).map(row)}</ul>
       {drag && <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>{drag.title}</div>}
     </section>
   );
@@ -207,10 +212,10 @@ function FolderActions({ count, pick, rename, remove, cancel }: FolderActionsPro
 
 type FlowRowProps = {
   flow: Found['flows'][number]; project: string; folders: string[]; place: Place;
-  move: (folder: string | null) => void; grab: (e: PointerEvent) => void;
+  move: (folder: string | null) => void; grab: (e: PointerEvent) => void; children?: ReactNode;
 };
 
-function FlowRow({ flow, project, folders, place, move, grab }: FlowRowProps) {
+function FlowRow({ flow, project, folders, place, move, grab, children }: FlowRowProps) {
   const current = place.project === project && place.flow === flow.id;
   const targets = [...(flow.folder === null ? [] : [null]), ...folders.filter((f) => f !== flow.folder)];
   return (
@@ -233,6 +238,7 @@ function FlowRow({ flow, project, folders, place, move, grab }: FlowRowProps) {
           {flow.hits.map((s) => <li key={s.id}><a href={hrefFor(project, flow.id, s.id)}>{s.title}</a></li>)}
         </ul>
       )}
+      {children}
     </li>
   );
 }

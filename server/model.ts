@@ -8,6 +8,10 @@ export const Id = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be kebab-ca
 // A project is known by the name of its root folder, as it is spelled there.
 export const ProjectName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'must be a folder name, like "Digital_Employee"');
 
+export const FlowRef = z.string()
+  .regex(/^([A-Za-z0-9][A-Za-z0-9._-]*\/)?[a-z0-9]+(-[a-z0-9]+)*$/, 'must be a flow id, or project/flow for a flow in another project')
+  .describe('The flow that expands this step: its id, or project/flow when it is in another project');
+
 export const Location = z.object({
   file: z.string()
     .refine((p) => p.trim() !== '' && !/^([/\\~]|[A-Za-z]:)/.test(p) && !p.split(/[/\\]/).includes('..'),
@@ -28,7 +32,7 @@ export const Node = z.object({
   needs: z.string().default('').describe('What this step needs from earlier ones'),
   produces: z.string().default('').describe('What this step produces for later ones'),
   locations: z.array(Location).default([]),
-  subflow: Id.optional().describe('Id of another flow in this project that expands this step'),
+  subflow: FlowRef.optional(),
 });
 
 export const Edge = z.object({

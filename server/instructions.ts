@@ -43,7 +43,8 @@ What makes a good flow:
 - A node is a named step in the feature, not a function. Name it for what it
   accomplishes, in a few words: "Check cache", not "call redis.get".
 - 5 to 15 steps. If a step hides a flow of its own, give it its own flow and
-  point at it with subflow.
+  point at it with subflow. When a step calls into another project that has its
+  own flow, point at that one the same way: project/flow.
 - kind: start (what triggers it, optional), step, decision (an if: phrase the
   title as a short question), end (a result returned, early or final), source.
 - Every branch out of a decision carries its condition as the label: "Yes",

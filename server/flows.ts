@@ -17,7 +17,7 @@ export type FlowSummary = { id: string; title: string; description: string; comm
 export type ProjectTree = {
   project: string;
   folders: string[];
-  flows: (FlowSummary & { steps: { id: string; title: string }[] })[];
+  flows: (FlowSummary & { steps: { id: string; title: string; subflow?: string }[] })[];
 };
 export type FlowView = { project: string; flow: Flow };
 export type Neighbour = { ref: string; id: string; title: string; label: string };
@@ -49,7 +49,7 @@ function projectTree(project: string): ProjectTree {
     const folder = folderOf(id);
     try {
       const { title, description, commit, nodes } = store.readFlow(project, id);
-      return { id, title, description, commit, folder, steps: nodes.map((n) => ({ id: n.id, title: n.title })) };
+      return { id, title, description, commit, folder, steps: nodes.map((n) => ({ id: n.id, title: n.title, subflow: n.subflow && fullRef(project, n.subflow) })) };
     } catch (err) {
       // One unreadable file must not hide every other flow.
       if (!(err instanceof AppError)) throw err;
@@ -158,6 +158,13 @@ function findNode(ref: string): { project: string; flow: Flow; node: Node } {
 }
 
 function missingSubflows(project: string, flow: Flow): string[] {
-  const known = new Set(store.listFlowIds(project));
-  return flow.nodes.flatMap((n) => (n.subflow && !known.has(n.subflow) ? [n.subflow] : []));
+  const known = new Set(store.listProjects().flatMap((p) => store.listFlowIds(p).map((id) => `${p}/${id}`)));
+  return flow.nodes.flatMap((n) => (n.subflow && !known.has(fullRef(project, n.subflow)) ? [n.subflow] : []));
+}
+
+// project/flow, with the project spelled the way it is stored.
+function fullRef(project: string, subflow: string): string {
+  if (!subflow.includes('/')) return `${project}/${subflow}`;
+  const [name, flow] = subflow.split('/');
+  return `${store.listProjects().find((p) => p.toLowerCase() === name!.toLowerCase()) ?? name}/${flow}`;
 }

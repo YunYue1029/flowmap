@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { AppError } from './errors.ts';
 import * as flows from './flows.ts';
 import { INSTRUCTIONS } from './instructions.ts';
-import { Commit, Edge, Id, Kind, Location, Node } from './model.ts';
+import { Commit, Edge, FlowRef, Id, Kind, Location, Node } from './model.ts';
 import { listProjects } from './store.ts';
 
 const Project = z.string().describe('Name of the project\'s root folder, like Digital_Employee. Not a path.');
@@ -66,7 +66,7 @@ function createServer(): McpServer {
       needs: z.string().optional(),
       produces: z.string().optional(),
       locations: z.array(Location).optional(),
-      subflow: Id.optional(),
+      subflow: FlowRef.optional(),
       commit: Commit.optional().describe('Current project commit. Only when the rest of the flow was checked against it too; omitted, the flow keeps its old one.'),
     },
   }, ({ ref, commit, ...patch }) => answer(() => flows.updateNode(ref, given(patch), commit)));

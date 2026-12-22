@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Background, BaseEdge, ControlButton, Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, useReactFlow } from '@xyflow/react';
 import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
-import type { FlowView } from '../../server/flows.ts';
+import type { FlowView, ProjectTree } from '../../server/flows.ts';
 import type { Flow, Kind } from '../../server/model.ts';
 import { layoutFlow } from './layout.ts';
 import type { Arrow } from './layout.ts';
+import { subflowOf } from './links.ts';
+import type { Link } from './links.ts';
 import { NodeNote } from './NodeNote.tsx';
 import { go } from './place.ts';
 import type { Point } from './route.ts';
 
 type StepData = {
-  title: string; kind: string; sources: string[]; expands: boolean;
+  title: string; kind: string; sources: string[]; expands: boolean; subflow: Link | null;
   selected: boolean; open: () => void;
 };
 type StepNode = Node<StepData, 'step'>;
@@ -19,7 +21,7 @@ type ArrowEdge = Edge<{ arrow: Arrow; lit: boolean }, 'arrow'>;
 const nodeTypes = { step: StepBox };
 const edgeTypes = { arrow: ArrowLine };
 
-export function FlowChart({ view, selected }: { view: FlowView; selected: string | null }) {
+export function FlowChart({ view, tree, selected }: { view: FlowView; tree: ProjectTree[]; selected: string | null }) {
   const { flow, project } = view;
   const { setViewport, getViewport } = useReactFlow();
   const stage = useRef<HTMLDivElement>(null);
@@ -41,12 +43,13 @@ export function FlowChart({ view, selected }: { view: FlowView; selected: string
           kind: n.kind,
           sources: sourceLines(flow, n.id),
           expands: Boolean(n.subflow),
+          subflow: subflowOf(tree, project, flow.id, n.id),
           selected: n.id === selected,
           open: () => go(project, flow.id, n.id),
         },
       };
     });
-  }, [flow, project, layout, selected]);
+  }, [flow, project, tree, layout, selected]);
 
   const edges = useMemo<ArrowEdge[]>(() => layout.arrows.map((arrow, i) => {
     const lit = selected !== null && (arrow.edge.from === selected || arrow.edge.to === selected);
@@ -115,7 +118,7 @@ export function FlowChart({ view, selected }: { view: FlowView; selected: string
         </svg>
       </ReactFlow>
       {selected !== null && (
-        <NodeNote key={flow.id} ref={note} view={view} id={selected} onClose={close} />
+        <NodeNote key={flow.id} ref={note} view={view} tree={tree} id={selected} onClose={close} />
       )}
     </div>
   );
@@ -160,8 +163,11 @@ function StepBox({ data }: NodeProps<StepNode>) {
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <button type="button" className={`node ${kind}`} aria-pressed={data.selected} onClick={data.open}>
-        <StepFace title={data.title} kind={kind} sources={data.sources} expands={data.expands} />
+        <StepFace title={data.title} kind={kind} sources={data.sources} expands={data.expands && !data.subflow} />
       </button>
+      {data.subflow && (
+        <a className="node-mark" href={data.subflow.href} title={data.subflow.title} aria-label={`Open sub-flow ${data.subflow.title}`}>Sub-flow</a>
+      )}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </>
   );
