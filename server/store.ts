@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.ts';
 import { AppError } from './errors.ts';
+import { writeJson } from './files.ts';
 import { Id, ProjectName, parseFlow } from './model.ts';
 import type { Flow } from './model.ts';
 
@@ -49,12 +50,7 @@ export function writeFlow(project: string, flow: Flow): string {
     throw new AppError(400, 'invalid_project', `"${project}" is not a project name. Use the name of its root folder, not a path.`);
   }
   const name = listProjects().find((p) => p.toLowerCase() === project.toLowerCase()) ?? project;
-  const file = flowFile(name, flow.id);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  // Written beside the target and renamed over it, so a reader never sees half a file.
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(flow, null, 2)}\n`);
-  fs.renameSync(tmp, file);
+  writeJson(flowFile(name, flow.id), flow);
   return name;
 }
 
