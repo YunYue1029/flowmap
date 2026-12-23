@@ -13,18 +13,23 @@ open the files yourself.
 When the user gives a reference:
 1. get_node(ref) first. It returns the step, its neighbours and where its code
    is. Open that code instead of searching for it. If it is no longer there,
-   find where it went and correct the location with update_node.
+   find where it went and tell the user the location is out of date.
 2. Answer, or change the code, at that location.
-3. If the behaviour, order, name or file of a mapped step changed, update the
-   map in the same task: update_node for one step, save_flow when steps or
-   edges were added, removed or reordered.
+
+When you change code a flow covers, whether or not the user gave a reference:
+1. Do not update the map on your own. When the task is done, tell the user which
+   flows and steps are out of date and what changed: behaviour, order, name or
+   file.
+2. Update it once the user says so: update_node for one step, save_flow when
+   steps or edges were added, removed or reordered.
 
 Is a flow up to date? Its commit is the project commit it was last checked
 against, and the user sees it beside the chart.
 - Before relying on a flow, compare it with git rev-parse --short HEAD. If they
   differ, run git diff --stat <commit> HEAD -- <the files in its locations>.
-- Nothing changed there: the flow still holds; save the new commit. Something
-  changed: say so, check the affected steps, correct them, then save it.
+- Nothing changed there: the flow still holds. Something changed: check the
+  affected steps against the code and tell the user which are out of date.
+  Either way, save corrections or the new commit only once the user says so.
 - Send commit with every save_flow. Never send a commit you did not check the
   whole flow against. Work not yet committed is not in any commit: send HEAD,
   and tell the user the flow is ahead of it.
