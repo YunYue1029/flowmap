@@ -144,3 +144,14 @@ test('an arrow drawn early moves out of the way of a later one', () => {
   const { arrows } = layoutFlow(search, Object.fromEntries(Object.entries(at).map(([id, [x, y]]) => [id, { x: x!, y: y! }])));
   assert.deepEqual(crossings(arrows), []);
 });
+
+test('a label between two steps sits in the middle, however little room there is', () => {
+  for (const label of ['有', '無法確定', '公告受影響', 'Ubuntu 版本']) {
+    for (const gap of [60, 80, 100]) {
+      const pair = parseFlow({ id: 'pair', title: 'Pair', nodes: ['a', 'b'].map((id) => ({ id, title: id })), edges: [{ from: 'a', to: 'b', label }] });
+      const box = layoutFlow(pair, { a: { x: 0, y: 0 }, b: { x: 200 + gap, y: 0 } }).arrows[0]!.label!;
+      const [left, right] = [box.x - 200, 200 + gap - box.x - box.w];
+      assert.ok(Math.abs(left - right) < 1 || (left >= 6 && right >= 6 && gap - box.w >= 60), `${label} in ${gap}: ${left} and ${right}`);
+    }
+  }
+});

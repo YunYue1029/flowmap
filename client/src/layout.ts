@@ -221,16 +221,19 @@ export function crossings(arrows: Arrow[]): [number, number][] {
 const LABEL_H = 20;
 const LABEL_MAX = 220;
 const LABEL_LONG = 100;
+const SNUG = 60;
 
-// Rough on purpose: enough to keep a label off the boxes, before it is drawn.
+// Close to how wide the label is drawn, with its padding, and never less: a guess
+// too wide finds no room where there is some.
 export function textWidth(text: string): number {
   let w = 0;
-  for (const c of text) w += c.charCodeAt(0) > 0x2e7f ? 13 : 7.2;
-  return Math.min(Math.ceil(w) + 16, LABEL_MAX);
+  for (const c of text) w += c.charCodeAt(0) > 0x2e7f ? 12 : /[MWmw]/.test(c) ? 11.6 : /[A-Z]/.test(c) ? 9.3 : /[ .,:;/()|'!ijlftrI-]/.test(c) ? 5.7 : 7.7;
+  return Math.min(Math.ceil(w) + 14, LABEL_MAX);
 }
 
 // On the arrow, as close to where it starts as there is room for. A long one
-// goes along a horizontal stretch if it can, rather than across a vertical one.
+// goes along a horizontal stretch if it can, rather than across a vertical one. With
+// little room to spare it goes in the middle, so both ends of the line show alike.
 function placeLabel(text: string, points: Point[], taken: Box[], router: Router): Box {
   const w = textWidth(text);
   const along: Box[] = [];
@@ -242,7 +245,10 @@ function placeLabel(text: string, points: Point[], taken: Box[], router: Router)
     const horizontal = a.y === b.y;
     const margin = (horizontal ? w : LABEL_H) / 2 + 6;
     if (length < margin * 2) continue;
-    for (let d = margin; d <= length - margin; d += 10) {
+    const size = horizontal ? w : LABEL_H;
+    const steps = length - size < SNUG ? [length / 2] : [];
+    for (let d = margin; d <= length - margin; d += 10) steps.push(d);
+    for (const d of steps) {
       const x = a.x + Math.sign(b.x - a.x) * d;
       const y = a.y + Math.sign(b.y - a.y) * d;
       (horizontal || w <= LABEL_LONG ? along : across).push({ x: x - w / 2, y: y - LABEL_H / 2, w, h: LABEL_H });
@@ -250,9 +256,15 @@ function placeLabel(text: string, points: Point[], taken: Box[], router: Router)
   }
   const spots = [...along, ...across];
   const clear = spots.filter((s) => !taken.some((t) => overlaps(s, t)));
-  const middle = points[Math.floor(points.length / 2)]!;
   return clear.find((s) => !router.usedBy(s, points)) || clear[0] || spots[0]
-    || { x: middle.x - w / 2, y: middle.y - LABEL_H / 2, w, h: LABEL_H };
+    || onLongest(points, w);
+}
+
+// No stretch has room for all of it: the middle of the longest one covers least.
+function onLongest(points: Point[], w: number): Box {
+  const parts = points.slice(1).map((p, i) => span(points[i]!, p));
+  const longest = parts.reduce((a, b) => (b.w + b.h > a.w + a.h ? b : a));
+  return { x: longest.x + (longest.w - w) / 2, y: longest.y + (longest.h - LABEL_H) / 2, w, h: LABEL_H };
 }
 
 export function overlaps(a: Box, b: Box): boolean {
