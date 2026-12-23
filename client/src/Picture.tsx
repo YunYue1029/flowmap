@@ -3,9 +3,10 @@
 import type { Flow } from '../../server/model.ts';
 import { rounded, sourceLines } from './FlowChart.tsx';
 import { layoutFlow } from './layout.ts';
+import type { Mark } from './layout.ts';
 import type { Box } from './route.ts';
 
-const COLOR = { page: '#ffffff', box: '#f6f7f9', border: '#8d929c', line: '#5c616b', text: '#17181a', muted: '#565a63', decision: '#6d4fd0', accent: '#1d4ed8' };
+const COLOR = { page: '#ffffff', box: '#f6f7f9', border: '#8d929c', line: '#5c616b', text: '#17181a', muted: '#565a63', decision: '#6d4fd0', accent: '#1d4ed8', start: '#15803d', end: '#3f434b' };
 const FAMILY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', sans-serif";
 const TITLE = { size: 13, weight: 600, leading: 17 };
 const SMALL = { size: 12, weight: 400, leading: 16 };
@@ -19,7 +20,7 @@ export function pictureSize(flow: Flow, margin = 0): PictureSize {
 }
 
 export function Picture({ flow, margin = 0, scale = 1 }: { flow: Flow; margin?: number; scale?: number }) {
-  const { boxes, arrows, bounds } = layoutFlow(flow);
+  const { boxes, marks, arrows, bounds } = layoutFlow(flow);
   const { w, h } = pictureSize(flow, margin);
   const [x, y] = [bounds.x - margin, bounds.y - margin];
   return (
@@ -39,6 +40,7 @@ export function Picture({ flow, margin = 0, scale = 1 }: { flow: Flow; margin?: 
         const box = boxes.get(n.id);
         return box && <Step key={n.id} box={box} kind={n.kind} title={n.title} sources={sourceLines(flow, n.id)} expands={Boolean(n.subflow)} />;
       })}
+      {[...marks].map(([id, mark]) => <Badge key={id} mark={mark} />)}
     </svg>
   );
 }
@@ -65,6 +67,15 @@ function Step({ box, kind, title, sources, expands }: { box: Box; kind: string; 
         </>
       )}
     </g>
+  );
+}
+
+function Badge({ mark: { text, box } }: { mark: Mark }) {
+  return (
+    <>
+      <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={box.h / 2} fill={text === 'Start' ? COLOR.start : COLOR.end} />
+      <text x={box.x + box.w / 2} y={box.y + 14} fontSize="11" fontWeight="600" fill={COLOR.page}>{text}</text>
+    </>
   );
 }
 

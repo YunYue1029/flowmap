@@ -2,7 +2,7 @@
 // back on the next row; branches hang below the step they leave. Every position
 // is a multiple of UNIT, which is the grid the arrows are routed on.
 import type { Edge, Flow, Node } from '../../server/model.ts';
-import { mainPath } from '../../server/order.ts';
+import { mainPath, startsAndEnds } from '../../server/order.ts';
 import { Router, UNIT } from './route.ts';
 import type { Box, Point } from './route.ts';
 
@@ -13,19 +13,22 @@ const PITCH_Y = CELL_H + 4 * UNIT;
 const MAX_COLUMNS = 5;
 
 export type Arrow = { edge: Edge; points: Point[]; label: Box | null };
-export type Layout = { boxes: Map<string, Box>; arrows: Arrow[]; bounds: Box };
+export type Mark = { text: 'Start' | 'End'; box: Box };
+export type Layout = { boxes: Map<string, Box>; marks: Map<string, Mark>; arrows: Arrow[]; bounds: Box };
 
 export function layoutFlow(flow: Flow): Layout {
   const main = mainPath(flow);
   const cells = placeInCells(flow, main);
   const boxes = toBoxes(flow, cells, columnGap(flow, cells));
-  const arrows = routeArrows(flow, main, boxes);
-  return { boxes, arrows, bounds: boundsOf(boxes, arrows) };
+  const marks = placeMarks(flow, boxes);
+  const badges = [...[...marks.values()].map((m) => m.box), ...subflowBadges(flow, boxes)];
+  const arrows = routeArrows(flow, main, boxes, badges);
+  return { boxes, marks, arrows, bounds: boundsOf([...boxes.values(), ...badges], arrows) };
 }
 
 // Everything drawn, not only the boxes: arrows and labels reach outside them.
-function boundsOf(boxes: Map<string, Box>, arrows: Arrow[]): Box {
-  const parts = [...boxes.values(), ...arrows.flatMap((a) => [...a.points.map((p) => ({ ...p, w: 0, h: 0 })), ...(a.label ? [a.label] : [])])];
+function boundsOf(boxes: Box[], arrows: Arrow[]): Box {
+  const parts = [...boxes, ...arrows.flatMap((a) => [...a.points.map((p) => ({ ...p, w: 0, h: 0 })), ...(a.label ? [a.label] : [])])];
   if (!parts.length) return { x: 0, y: 0, w: WIDTH, h: CELL_H };
   const x = Math.min(...parts.map((p) => p.x));
   const y = Math.min(...parts.map((p) => p.y));
@@ -101,7 +104,28 @@ function toBoxes(flow: Flow, cells: Map<string, Cell>, gap: number): Map<string,
   return boxes;
 }
 
-function routeArrows(flow: Flow, main: string[], boxes: Map<string, Box>): Arrow[] {
+// On the left of a step's top edge, or halfway up a decision's upper left one.
+function placeMarks(flow: Flow, boxes: Map<string, Box>): Map<string, Mark> {
+  const marks = new Map<string, Mark>();
+  for (const [id, text] of startsAndEnds(flow)) {
+    const box = boxes.get(id);
+    if (!box) continue;
+    const w = text === 'Start' ? 44 : 38;
+    const decision = flow.nodes.find((n) => n.id === id)!.kind === 'decision';
+    const at = decision ? { x: box.x + box.w / 4 - w / 2, y: box.y + box.h / 4 - 10 } : { x: box.x + 16, y: box.y - 10 };
+    marks.set(id, { text, box: { ...at, w, h: 20 } });
+  }
+  return marks;
+}
+
+function subflowBadges(flow: Flow, boxes: Map<string, Box>): Box[] {
+  return flow.nodes.flatMap((n) => {
+    const box = n.subflow && boxes.get(n.id);
+    return box ? [{ x: box.x + box.w - 70, y: box.y - 10, w: 62, h: 20 }] : [];
+  });
+}
+
+function routeArrows(flow: Flow, main: string[], boxes: Map<string, Box>, badges: Box[]): Arrow[] {
   if (!boxes.size) return [];
   const router = new Router(boxes);
   const at = new Map(main.map((id, i) => [id, i]));
@@ -117,11 +141,7 @@ function routeArrows(flow: Flow, main: string[], boxes: Map<string, Box>): Arrow
     .sort((a, b) => Number(onMain(b)) - Number(onMain(a)) || distance(a) - distance(b));
   const routed = edges.map((edge) => ({ edge, points: router.route(edge.from, edge.to, edge.label !== '') }));
 
-  // Labels keep off the boxes, and off the Sub-flow badge on a box's top edge.
-  const badges = flow.nodes.flatMap((n) => {
-    const box = n.subflow && boxes.get(n.id);
-    return box ? [{ x: box.x + box.w - 70, y: box.y - 10, w: 62, h: 20 }] : [];
-  });
+  // Labels keep off the boxes, and off the badges on their edges.
   const taken = [...boxes.values(), ...badges];
   return routed.map(({ edge, points }) => {
     const label = edge.label ? placeLabel(edge.label, points, taken, router) : null;

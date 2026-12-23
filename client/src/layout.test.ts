@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseFlow } from '../../server/model.ts';
-import { mainPath } from '../../server/order.ts';
+import { mainPath, startsAndEnds } from '../../server/order.ts';
 import { layoutFlow, overlaps } from './layout.ts';
 
 const flow = parseFlow({
@@ -70,4 +70,19 @@ test('a branch joins the line it would meet anyway, instead of going round', () 
   const found = boxes.get('found')!;
   const name = boxes.get('name')!;
   assert.ok(points.every((p) => p.y >= found.y && p.x <= name.x + name.w));
+});
+
+test('the first step and every way out are marked, whatever their kind', () => {
+  assert.deepEqual(Object.fromEntries(startsAndEnds(flow)), { validate: 'Start', json: 'End', bad: 'End', status: 'End' });
+  const loop = parseFlow({
+    id: 'loop', title: 'Loop',
+    nodes: [{ id: 'more', title: 'More?', kind: 'decision' }, { id: 'a', title: 'a' }, { id: 'done', title: 'done' }, { id: 'db', title: 'db', kind: 'source' }],
+    edges: [{ from: 'more', to: 'a', label: 'Yes' }, { from: 'a', to: 'more' }, { from: 'more', to: 'done', label: 'No' }, { from: 'a', to: 'db', type: 'reads' }],
+  });
+  assert.deepEqual(Object.fromEntries(startsAndEnds(loop)), { more: 'Start', done: 'End' });
+});
+
+test('no arrow label covers a start or end mark', () => {
+  const { marks, arrows } = layoutFlow(flow);
+  for (const { label } of arrows) for (const { box } of marks.values()) assert.ok(!label || !overlaps(label, box));
 });

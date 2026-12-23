@@ -42,3 +42,20 @@ export function mainPath(flow: Flow): string[] {
   };
   return walk(start.id);
 }
+
+// Where the flow begins and every place it finishes, whatever kind the agent gave
+// those steps: nothing leads into a start, and nothing follows an end.
+export function startsAndEnds(flow: Flow): Map<string, 'Start' | 'End'> {
+  const steps = flow.edges.filter((e) => e.type === 'next' && e.from !== e.to);
+  const entered = new Set(steps.map((e) => e.to));
+  const left = new Set(steps.map((e) => e.from));
+  const first = mainPath(flow)[0]; // a flow that loops back to its first step has no unentered one
+  const marks = new Map<string, 'Start' | 'End'>();
+  for (const n of flow.nodes) {
+    if (n.kind === 'source') continue;
+    if (n.kind === 'end') marks.set(n.id, 'End');
+    else if (n.kind === 'start' || n.id === first || !entered.has(n.id)) marks.set(n.id, 'Start');
+    else if (!left.has(n.id)) marks.set(n.id, 'End');
+  }
+  return marks;
+}

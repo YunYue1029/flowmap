@@ -4,7 +4,7 @@ import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
 import type { FlowView, ProjectTree } from '../../server/flows.ts';
 import type { Flow, Kind } from '../../server/model.ts';
 import { layoutFlow } from './layout.ts';
-import type { Arrow } from './layout.ts';
+import type { Arrow, Mark } from './layout.ts';
 import { subflowOf } from './links.ts';
 import type { Link } from './links.ts';
 import { NodeNote } from './NodeNote.tsx';
@@ -13,7 +13,7 @@ import type { Point } from './route.ts';
 
 type StepData = {
   title: string; kind: string; sources: string[]; expands: boolean; subflow: Link | null;
-  selected: boolean; open: () => void;
+  mark: (Mark['box'] & { text: string }) | null; selected: boolean; open: () => void;
 };
 type StepNode = Node<StepData, 'step'>;
 type ArrowEdge = Edge<{ arrow: Arrow; lit: boolean }, 'arrow'>;
@@ -32,6 +32,7 @@ export function FlowChart({ view, tree, selected }: { view: FlowView; tree: Proj
   const nodes = useMemo<StepNode[]>(() => {
     return flow.nodes.filter((n) => layout.boxes.has(n.id)).map((n) => {
       const box = layout.boxes.get(n.id)!;
+      const mark = layout.marks.get(n.id);
       return {
         id: n.id,
         type: 'step',
@@ -44,6 +45,7 @@ export function FlowChart({ view, tree, selected }: { view: FlowView; tree: Proj
           sources: sourceLines(flow, n.id),
           expands: Boolean(n.subflow),
           subflow: subflowOf(tree, project, flow.id, n.id),
+          mark: mark ? { text: mark.text, ...mark.box, x: mark.box.x - box.x, y: mark.box.y - box.y } : null,
           selected: n.id === selected,
           open: () => go(project, flow.id, n.id),
         },
@@ -145,12 +147,16 @@ export function sourceLines(flow: Flow, id: string): string[] {
 
 function StepBox({ data }: NodeProps<StepNode>) {
   const kind = data.kind as Kind;
+  const { mark } = data;
   return (
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <button type="button" className={`node ${kind}`} aria-pressed={data.selected} onClick={data.open}>
         {kind === 'decision' && (
           <svg className="diamond" viewBox="0 0 200 120" aria-hidden="true"><polygon points="100,1 199,60 100,119 1,60" /></svg>
+        )}
+        {mark && (
+          <span className={`flow-mark ${mark.text.toLowerCase()}`} style={{ left: mark.x, top: mark.y, width: mark.w, height: mark.h }}>{mark.text}</span>
         )}
         <span className="node-title">{data.title}</span>
         {data.sources.map((s) => <span key={s} className="node-sources">{s}</span>)}
