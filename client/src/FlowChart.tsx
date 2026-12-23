@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Background, BaseEdge, ControlButton, Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, useReactFlow } from '@xyflow/react';
 import type { Edge, EdgeProps, Node, NodeProps } from '@xyflow/react';
 import type { FlowView, ProjectTree } from '../../server/flows.ts';
 import type { Flow, Kind } from '../../server/model.ts';
+import type { Positions } from '../../server/positions.ts';
 import { layoutFlow } from './layout.ts';
-import type { Arrow, Mark } from './layout.ts';
+import type { Arrow, Layout, Mark } from './layout.ts';
 import { subflowOf } from './links.ts';
 import type { Link } from './links.ts';
+import { settle, snap } from './moved.ts';
 import { NodeNote } from './NodeNote.tsx';
 import { go } from './place.ts';
 import type { Point } from './route.ts';
@@ -18,15 +20,37 @@ type StepData = {
 type StepNode = Node<StepData, 'step'>;
 type ArrowEdge = Edge<{ arrow: Arrow; lit: boolean }, 'arrow'>;
 
+type FlowChartProps = {
+  view: FlowView; tree: ProjectTree[]; selected: string | null;
+  arranged: number; // changes when all steps moved at once, to show the whole flow again
+  onMove: (positions: Positions) => void;
+};
+
+const EXTENT: [[number, number], [number, number]] = [[-3000, -3000], [3000, 3000]];
+
 const nodeTypes = { step: StepBox };
 const edgeTypes = { arrow: ArrowLine };
 
-export function FlowChart({ view, tree, selected }: { view: FlowView; tree: ProjectTree[]; selected: string | null }) {
-  const { flow, project } = view;
+export function FlowChart({ view, tree, selected, arranged, onMove }: FlowChartProps) {
+  const { flow, project, positions } = view;
   const { setViewport, getViewport } = useReactFlow();
   const stage = useRef<HTMLDivElement>(null);
   const note = useRef<HTMLElement>(null);
-  const layout = useMemo(() => layoutFlow(flow), [flow]);
+  const settled = useMemo(() => layoutFlow(flow, positions), [flow, positions]);
+
+  // While a step is dragged it follows the mouse, and the arrows follow it as
+  // fast as they can be drawn.
+  const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [id, x, y] = [drag?.id, snap(drag?.x ?? 0), snap(drag?.y ?? 0)];
+  const target = useDeferredValue(useMemo(() => (id === undefined ? null : { id, x, y }), [id, x, y]));
+  const dragged = useMemo(() => (target ? layoutFlow(flow, { ...positionsOf(settled), [target.id]: { x: target.x, y: target.y } }) : null), [flow, settled, target]);
+  const layout = (drag && dragged) || settled;
+  const drop = (moved: { id: string; position: { x: number; y: number } }) => {
+    setDrag(null);
+    const others = [...settled.boxes].filter(([other]) => other !== moved.id).map(([, box]) => box);
+    const to = settle({ ...settled.boxes.get(moved.id)!, ...moved.position }, others);
+    onMove({ ...positionsOf(settled), [moved.id]: { x: to.x, y: to.y } });
+  };
   const known = selected !== null && flow.nodes.some((n) => n.id === selected);
 
   const nodes = useMemo<StepNode[]>(() => {
@@ -36,7 +60,7 @@ export function FlowChart({ view, tree, selected }: { view: FlowView; tree: Proj
       return {
         id: n.id,
         type: 'step',
-        position: { x: box.x, y: box.y },
+        position: drag?.id === n.id ? { x: drag.x, y: drag.y } : { x: box.x, y: box.y },
         width: box.w,
         height: box.h,
         data: {
@@ -51,16 +75,20 @@ export function FlowChart({ view, tree, selected }: { view: FlowView; tree: Proj
         },
       };
     });
-  }, [flow, project, tree, layout, selected]);
+  }, [flow, project, tree, layout, drag, selected]);
 
   const edges = useMemo<ArrowEdge[]>(() => layout.arrows.map((arrow, i) => {
     const lit = selected !== null && (arrow.edge.from === selected || arrow.edge.to === selected);
     return { id: String(i), type: 'arrow', source: arrow.edge.from, target: arrow.edge.to, data: { arrow, lit }, zIndex: lit ? 1 : 0 };
   }), [layout, selected]);
 
+  // Moving a step must not move the view, so these read the layout when called.
+  const latest = useRef(settled);
+  latest.current = settled;
+
   // Puts the selected step in the middle of the space the note leaves free.
   const center = useCallback((duration: number) => {
-    const box = selected ? layout.boxes.get(selected) : undefined;
+    const box = selected ? latest.current.boxes.get(selected) : undefined;
     if (!box || !stage.current) return;
     const area = stage.current.getBoundingClientRect();
     const free = freeSpace(area, note.current?.getBoundingClientRect());
@@ -71,17 +99,18 @@ export function FlowChart({ view, tree, selected }: { view: FlowView; tree: Proj
       y: area.height / 2 - (box.y + box.h / 2) * zoom,
       zoom,
     }, { duration: still ? 0 : duration });
-  }, [selected, layout, setViewport, getViewport]);
-  useEffect(() => { center(350); }, [center]);
+  }, [selected, setViewport, getViewport]);
+  useEffect(() => { center(350); }, [center, flow]);
 
   const fit = useCallback(() => {
     if (!stage.current) return;
     const { width, height } = stage.current.getBoundingClientRect();
-    const { x, y, w, h } = layout.bounds;
+    const { x, y, w, h } = latest.current.bounds;
     const margin = 48;
     const zoom = Math.min(1, Math.max(0.2, Math.min((width - 2 * margin) / w, (height - 2 * margin) / h)));
     void setViewport({ x: width / 2 - (x + w / 2) * zoom, y: height / 2 - (y + h / 2) * zoom, zoom });
-  }, [layout, setViewport]);
+  }, [setViewport]);
+  useEffect(() => { if (arranged) fit(); }, [arranged, fit]);
 
   const close = useCallback(() => go(project, flow.id), [project, flow.id]);
 
@@ -95,7 +124,12 @@ export function FlowChart({ view, tree, selected }: { view: FlowView; tree: Proj
         onInit={() => { fit(); if (known) center(0); }}
         minZoom={0.2}
         maxZoom={2}
-        nodesDraggable={false}
+        nodesDraggable
+        nodeDragThreshold={5}
+        nodeClickDistance={5}
+        nodeExtent={EXTENT}
+        onNodeDrag={(_, n) => setDrag({ id: n.id, ...n.position })}
+        onNodeDragStop={(_, n) => drop(n)}
         nodesConnectable={false}
         nodesFocusable={false}
         edgesFocusable={false}
@@ -124,6 +158,10 @@ export function FlowChart({ view, tree, selected }: { view: FlowView; tree: Proj
       )}
     </div>
   );
+}
+
+function positionsOf({ boxes }: Layout): Positions {
+  return Object.fromEntries([...boxes].map(([id, { x, y }]) => [id, { x, y }]));
 }
 
 // The wider side of the stage next to the note, or all of it when the note
@@ -163,7 +201,7 @@ function StepBox({ data }: NodeProps<StepNode>) {
         {data.expands && !data.subflow && <span className="node-mark">Sub-flow</span>}
       </button>
       {data.subflow && (
-        <a className="node-mark" href={data.subflow.href} title={data.subflow.title} aria-label={`Open sub-flow ${data.subflow.title}`}>Sub-flow</a>
+        <a className="node-mark nodrag" draggable={false} href={data.subflow.href} title={data.subflow.title} aria-label={`Open sub-flow ${data.subflow.title}`}>Sub-flow</a>
       )}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </>

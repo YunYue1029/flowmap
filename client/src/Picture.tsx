@@ -1,6 +1,6 @@
 // The whole chart as one SVG that needs nothing around it: no stylesheet, no page.
 // The PNG, SVG and PDF exports are all this picture. Always light, for paper.
-import type { Flow } from '../../server/model.ts';
+import type { FlowView } from '../../server/flows.ts';
 import { rounded, sourceLines } from './FlowChart.tsx';
 import { layoutFlow } from './layout.ts';
 import type { Mark } from './layout.ts';
@@ -14,14 +14,15 @@ type Font = typeof TITLE;
 
 export type PictureSize = { w: number; h: number };
 
-export function pictureSize(flow: Flow, margin = 0): PictureSize {
-  const { bounds } = layoutFlow(flow);
+export function pictureSize({ flow, positions }: FlowView, margin = 0): PictureSize {
+  const { bounds } = layoutFlow(flow, positions);
   return { w: bounds.w + 2 * margin, h: bounds.h + 2 * margin };
 }
 
-export function Picture({ flow, margin = 0, scale = 1 }: { flow: Flow; margin?: number; scale?: number }) {
-  const { boxes, marks, arrows, bounds } = layoutFlow(flow);
-  const { w, h } = pictureSize(flow, margin);
+export function Picture({ view, margin = 0, scale = 1 }: { view: FlowView; margin?: number; scale?: number }) {
+  const { flow, positions } = view;
+  const { boxes, marks, arrows, bounds } = layoutFlow(flow, positions);
+  const { w, h } = pictureSize(view, margin);
   const [x, y] = [bounds.x - margin, bounds.y - margin];
   return (
     <svg xmlns="http://www.w3.org/2000/svg" width={w * scale} height={h * scale} viewBox={`${x} ${y} ${w} ${h}`} fontFamily={FAMILY} textAnchor="middle">

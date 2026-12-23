@@ -4,6 +4,8 @@ import { EventEmitter } from 'node:events';
 import { AppError } from './errors.ts';
 import { parseFlow } from './model.ts';
 import type { Flow, Location, Node } from './model.ts';
+import { readPositions, writePositions } from './positions.ts';
+import type { Positions } from './positions.ts';
 import * as store from './store.ts';
 
 export type Change = { project: string; flow: string };
@@ -16,7 +18,8 @@ export type ProjectTree = {
   project: string;
   flows: (FlowSummary & { steps: { id: string; title: string; subflow?: string }[] })[];
 };
-export type FlowView = { project: string; flow: Flow };
+// positions: where the user dragged the steps, or null to have them arranged.
+export type FlowView = { project: string; flow: Flow; positions: Positions | null };
 export type Neighbour = { ref: string; id: string; title: string; label: string };
 // path: the location with the project's name in front, the way a person says it.
 export type NodeLocation = Location & { path: string };
@@ -54,9 +57,22 @@ function projectTree(project: string): ProjectTree {
   return { project, flows: flows.sort((a, b) => a.title.localeCompare(b.title)) };
 }
 
-export function getFlow(project: string, id: string): FlowView {
+export function getFlow(project: string, id: string): Omit<FlowView, 'positions'> {
   const flow = store.readFlow(project, id);
   return { project: store.findProject(project), flow };
+}
+
+// What the page shows: the flow, and what only matters on screen.
+export function viewFlow(projectInput: string, id: string): FlowView {
+  const { project, flow } = getFlow(projectInput, id);
+  return { project, flow, positions: readPositions(project, flow.id) };
+}
+
+export function savePositions(projectInput: string, id: string, positions: Positions | null) {
+  const { project, flow } = getFlow(projectInput, id);
+  writePositions(project, flow.id, positions);
+  changes.emit('change', { project, flow: flow.id });
+  return { positions };
 }
 
 export function saveFlow(projectInput: string, input: unknown) {
@@ -76,6 +92,7 @@ export function updateNode(ref: string, patch: Partial<Omit<Node, 'id'>>, commit
 export function deleteFlow(projectInput: string, id: string) {
   const project = store.findProject(projectInput);
   store.removeFlow(project, id);
+  writePositions(project, id, null);
   changes.emit('change', { project, flow: id });
   return { deleted: `${project}/${id}` };
 }

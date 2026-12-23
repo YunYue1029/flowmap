@@ -15,17 +15,17 @@ export async function saveImage(view: FlowView, type: 'png' | 'svg'): Promise<vo
 
 export const fileName = ({ project, flow }: FlowView) => `${project} - ${flow.title}`.replace(/[\\/:*?"<>|]/g, '-');
 
-function toSvg({ flow }: FlowView): string {
+function toSvg(view: FlowView): string {
   const holder = document.createElement('div');
   const root = createRoot(holder);
-  flushSync(() => root.render(<Picture flow={flow} margin={MARGIN} />));
+  flushSync(() => root.render(<Picture view={view} margin={MARGIN} />));
   const text = new XMLSerializer().serializeToString(holder.firstElementChild!);
   root.unmount();
   return text;
 }
 
-async function toPng(svg: Blob, { flow }: FlowView): Promise<Blob> {
-  const { w, h } = pictureSize(flow, MARGIN);
+async function toPng(svg: Blob, view: FlowView): Promise<Blob> {
+  const { w, h } = pictureSize(view, MARGIN);
   const scale = Math.min(SHARPNESS, MAX_SIDE / Math.max(w, h), Math.sqrt(MAX_PIXELS / (w * h)));
   const url = URL.createObjectURL(svg);
   try {

@@ -11,8 +11,9 @@ import { Picture, pictureSize } from './Picture.tsx';
 // in CSS pixels. The margins are set in styles.css.
 const PAGE = { w: 1030, h: 630 };
 
-export function PrintSheet({ view: { project, flow }, tree }: { view: FlowView; tree: ProjectTree[] }) {
-  const { w, h } = pictureSize(flow);
+export function PrintSheet({ view, tree }: { view: FlowView; tree: ProjectTree[] }) {
+  const { project, flow } = view;
+  const { w, h } = pictureSize(view);
   const main = mainPath(flow);
   const described = flow.nodes.filter((n) => n.description);
   const place = (n: Node) => (main.includes(n.id) ? main.indexOf(n.id) : main.length);
@@ -31,7 +32,7 @@ export function PrintSheet({ view: { project, flow }, tree }: { view: FlowView; 
   return (
     <div className="print-sheet">
       <h1>{flow.title} <span className="quiet">{project}{flow.commit && ` · commit ${flow.commit.slice(0, 7)}`}</span></h1>
-      <Picture flow={flow} scale={Math.min(1, PAGE.w / w, PAGE.h / h)} />
+      <Picture view={view} scale={Math.min(1, PAGE.w / w, PAGE.h / h)} />
       {(flow.description || described.length > 0) && (
         <div className="print-text">
           {flow.description && <p className="description">{text(flow.description)}</p>}

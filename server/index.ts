@@ -3,12 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import { z } from 'zod';
 import { config } from './config.ts';
 import { AppError } from './errors.ts';
 import * as flows from './flows.ts';
 import type { Change } from './flows.ts';
 import { isLocalRequest } from './guard.ts';
 import { handleMcp } from './mcp.ts';
+import { Positions } from './positions.ts';
+
+const PositionsBody = z.object({ positions: Positions.nullable() });
 
 const app = express();
 app.disable('x-powered-by');
@@ -26,7 +30,11 @@ app.all('/mcp', (_req, res) => { res.status(405).set('Allow', 'POST').end(); });
 app.get('/api/health', (_req, res) => { res.json({ ok: true }); });
 app.get('/api/tree', (_req, res) => { res.json(flows.getTree()); });
 app.get('/api/projects/:project/flows/:flow', (req, res) => {
-  res.json(flows.getFlow(req.params.project, req.params.flow));
+  res.json(flows.viewFlow(req.params.project, req.params.flow));
+});
+app.put('/api/projects/:project/flows/:flow/positions', express.json({ limit: '100kb' }), (req, res) => {
+  const { positions } = parseBody(PositionsBody, req.body);
+  res.json(flows.savePositions(req.params.project, req.params.flow, positions));
 });
 app.get('/api/projects/:project/flows/:flow/nodes/:node', (req, res) => {
   const { project, flow, node } = req.params;
@@ -64,6 +72,13 @@ app.use((err: Error & { status?: number }, _req: Request, res: Response, next: N
   console.error(id, err);
   res.status(500).json({ error: { code: 'internal', message: `Something went wrong (request ${id}).` } });
 });
+
+function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
+  const result = schema.safeParse(body);
+  if (result.success) return result.data;
+  const fields = Object.fromEntries(result.error.issues.map((i) => [i.path.join('.') || 'body', i.message]));
+  throw new AppError(400, 'invalid_request', 'The request is not valid.', fields);
+}
 
 const server = app.listen(config.port, config.host, () => {
   console.log(`flowmap on http://localhost:${config.port}  (MCP: http://localhost:${config.port}/mcp)`);

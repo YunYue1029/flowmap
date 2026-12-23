@@ -1,29 +1,87 @@
-// Where everything on the chart goes. The main path runs left to right and turns
-// back on the next row; branches hang below the step they leave. Every position
-// is a multiple of UNIT, which is the grid the arrows are routed on.
+// Where everything on the chart goes. arrange.ts offers ways to place the steps;
+// this draws each one and keeps the easiest to read. Every position is a multiple
+// of UNIT, which is the grid the arrows are routed on.
 import type { Edge, Flow, Node } from '../../server/model.ts';
+import type { Positions } from '../../server/positions.ts';
 import { mainPath, startsAndEnds } from '../../server/order.ts';
+import { arrangements } from './arrange.ts';
+import type { Arrangement } from './arrange.ts';
+import { placeMoved } from './moved.ts';
 import { Router, UNIT } from './route.ts';
-import type { Box, Point } from './route.ts';
+import type { Box, Line, Point } from './route.ts';
 
 const WIDTH = 200;
 const HEIGHT: Record<Node['kind'], number> = { start: 80, step: 80, end: 80, source: 80, decision: 120 };
 const CELL_H = 120;
 const PITCH_Y = CELL_H + 4 * UNIT;
-const MAX_COLUMNS = 5;
 
 export type Arrow = { edge: Edge; points: Point[]; label: Box | null };
 export type Mark = { text: 'Start' | 'End'; box: Box };
 export type Layout = { boxes: Map<string, Box>; marks: Map<string, Mark>; arrows: Arrow[]; bounds: Box };
 
-export function layoutFlow(flow: Flow): Layout {
+const drawn = new WeakMap<Flow, Layout>();
+
+// Where the user put the steps, or else the arrangement that reads best.
+export function layoutFlow(flow: Flow, positions: Positions | null = null): Layout {
+  if (!positions || !flow.nodes.some((n) => positions[n.id])) return arrange(flow);
+  const height = new Map(flow.nodes.map((n) => [n.id, HEIGHT[n.kind]]));
+  return draw(flow, mainPath(flow), placeMoved(flow, positions, (id) => ({ w: WIDTH, h: height.get(id)! })));
+}
+
+function arrange(flow: Flow): Layout {
+  const known = drawn.get(flow);
+  if (known) return known;
   const main = mainPath(flow);
-  const cells = placeInCells(flow, main);
-  const boxes = toBoxes(flow, cells, columnGap(flow, cells));
+  const seen = new Set<string>();
+  let best: { layout: Layout; cost: number } | null = null;
+  for (const spots of arrangements(flow)) {
+    const key = JSON.stringify([...spots]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const layout = draw(flow, main, toBoxes(flow, spots));
+    const cost = costOf(layout);
+    if (!best || cost < best.cost) best = { layout, cost };
+  }
+  drawn.set(flow, best!.layout);
+  return best!.layout;
+}
+
+function draw(flow: Flow, main: string[], boxes: Map<string, Box>): Layout {
   const marks = placeMarks(flow, boxes);
   const badges = [...[...marks.values()].map((m) => m.box), ...subflowBadges(flow, boxes)];
   const arrows = routeArrows(flow, main, boxes, badges);
   return { boxes, marks, arrows, bounds: boundsOf([...boxes.values(), ...badges], arrows) };
+}
+
+// How hard a chart is to read, in units of arrow: long, bent and crossing arrows,
+// labels on other arrows, and a chart too big to show at a readable size.
+export function costOf({ boxes, arrows, bounds }: Omit<Layout, 'marks'>): number {
+  let cost = (3 * Math.max(bounds.w, 1.7 * bounds.h, 1300)) / UNIT; // below 1300 it fits as it is
+  const parts = arrows.map((a) => a.points.slice(1).map((q, i) => span(a.points[i]!, q)));
+  arrows.forEach((a, i) => {
+    cost += parts[i]!.reduce((sum, p) => sum + p.w + p.h, 0) / UNIT + (a.points.length - 2) * 5;
+    if (boxes.get(a.edge.to)!.x < boxes.get(a.edge.from)!.x) cost += 5;
+    arrows.forEach((b, k) => {
+      if (k === i) return;
+      if (a.label && parts[k]!.some((p) => overlaps(a.label!, p))) cost += 30;
+      if (k < i) return;
+      for (const p of parts[i]!) {
+        for (const q of parts[k]!) {
+          if ((p.h === 0) !== (q.h === 0)) cost += overlaps(p, q) ? 30 : 0;
+          else if (a.edge.to !== b.edge.to && meets(p, q)) cost += 50;
+        }
+      }
+    });
+  });
+  return cost;
+}
+
+const span = (a: Point, b: Point): Box => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+
+// Two parallel stretches that run over each other.
+function meets(a: Box, b: Box): boolean {
+  if (a.h === 0) return a.y === b.y && a.x < b.x + b.w && b.x < a.x + a.w;
+  return a.x === b.x && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 // Everything drawn, not only the boxes: arrows and labels reach outside them.
@@ -35,71 +93,33 @@ function boundsOf(boxes: Box[], arrows: Arrow[]): Box {
   return { x, y, w: Math.max(...parts.map((p) => p.x + p.w)) - x, h: Math.max(...parts.map((p) => p.y + p.h)) - y };
 }
 
-type Cell = { row: number; column: number; lane: number };
-
-function placeInCells(flow: Flow, main: string[]): Map<string, Cell> {
-  const rows = Math.ceil(main.length / MAX_COLUMNS);
-  const columns = Math.ceil(main.length / Math.max(rows, 1));
-  const cells = new Map<string, Cell>();
-  const turns = new Set<string>();
-  main.forEach((id, i) => {
-    const row = Math.floor(i / columns);
-    const k = i % columns;
-    cells.set(id, { row, column: row % 2 ? columns - 1 - k : k, lane: 0 });
-    if (k === columns - 1 && i < main.length - 1) turns.add(id);
-  });
-
-  const depth = new Map<string, number>();
-  const queue = [...main];
-  for (const id of queue) {
-    const host = cells.get(id)!;
-    for (const e of flow.edges) {
-      if (e.type !== 'next' || e.from !== id || cells.has(e.to)) continue;
-      // Below the last step of a row is where the path turns, so what branches
-      // off there goes outside it instead.
-      const outside = turns.has(id);
-      const column = outside ? (host.row % 2 ? -1 : columns) : host.column;
-      const key = `${host.row}:${column}`;
-      const lane = (depth.get(key) ?? (outside ? -1 : 0)) + 1;
-      depth.set(key, lane);
-      cells.set(e.to, { row: host.row, column, lane });
-      queue.push(e.to);
-    }
-  }
-
-  // Nodes nothing leads to still show, in rows of their own at the bottom.
-  const loose = flow.nodes.filter((n) => n.kind !== 'source' && !cells.has(n.id));
-  loose.forEach((n, i) => cells.set(n.id, { row: rows + Math.floor(i / MAX_COLUMNS), column: i % MAX_COLUMNS, lane: 0 }));
-  return cells;
-}
-
-// Wide enough for the longest label between two neighbours in a row.
-function columnGap(flow: Flow, cells: Map<string, Cell>): number {
-  let widest = 0;
-  for (const e of flow.edges) {
-    const a = cells.get(e.from);
-    const b = cells.get(e.to);
-    if (!a || !b || !e.label || a.row !== b.row || a.lane !== b.lane || Math.abs(a.column - b.column) !== 1) continue;
-    widest = Math.max(widest, textWidth(e.label));
-  }
-  return Math.max(4, Math.ceil((widest + 30) / UNIT)) * UNIT;
-}
-
-function toBoxes(flow: Flow, cells: Map<string, Cell>, gap: number): Map<string, Box> {
+// Each gap is as wide as its longest label, and has a lane for every arrow that
+// changes rows in it.
+function gaps(flow: Flow, spots: Arrangement): number[] {
+  const widest: number[] = [];
   const lanes: number[] = [];
-  for (const c of cells.values()) lanes[c.row] = Math.max(lanes[c.row] ?? 0, c.lane);
-  const top = lanes.map((_, row) => lanes.slice(0, row).reduce((sum, l) => sum + l + 1, 0));
+  for (const e of flow.edges) {
+    const a = spots.get(e.from);
+    const b = spots.get(e.to);
+    if (!a || !b || a.column === b.column) continue;
+    const gap = Math.min(a.column, b.column);
+    const near = Math.abs(a.column - b.column) === 1;
+    if (a.row !== b.row) lanes[gap] = (lanes[gap] ?? 0) + 1;
+    if (near && e.label && a.row === b.row) widest[gap] = Math.max(widest[gap] ?? 0, textWidth(e.label));
+  }
+  const last = Math.max(0, ...[...spots.values()].map((s) => s.column));
+  return Array.from({ length: last }, (_, i) => Math.max(4, Math.ceil(((widest[i] ?? 0) + 30) / UNIT), Math.min(8, 2 + (lanes[i] ?? 0))) * UNIT);
+}
+
+function toBoxes(flow: Flow, spots: Arrangement): Map<string, Box> {
+  const left = [0];
+  for (const gap of gaps(flow, spots)) left.push(left[left.length - 1]! + WIDTH + gap);
   const boxes = new Map<string, Box>();
   for (const n of flow.nodes) {
-    const c = cells.get(n.id);
-    if (!c) continue;
+    const spot = spots.get(n.id);
+    if (!spot) continue;
     const h = HEIGHT[n.kind];
-    boxes.set(n.id, {
-      x: c.column * (WIDTH + gap),
-      y: (top[c.row]! + c.lane) * PITCH_Y + (CELL_H - h) / 2,
-      w: WIDTH,
-      h,
-    });
+    boxes.set(n.id, { x: left[spot.column]!, y: spot.row * PITCH_Y + (CELL_H - h) / 2, w: WIDTH, h });
   }
   return boxes;
 }
@@ -127,7 +147,7 @@ function subflowBadges(flow: Flow, boxes: Map<string, Box>): Box[] {
 
 function routeArrows(flow: Flow, main: string[], boxes: Map<string, Box>, badges: Box[]): Arrow[] {
   if (!boxes.size) return [];
-  const router = new Router(boxes);
+  const router = new Router(boxes, new Set(flow.nodes.filter((n) => n.kind === 'step').map((n) => n.id)));
   const at = new Map(main.map((id, i) => [id, i]));
   const onMain = (e: Edge) => at.has(e.from) && at.get(e.to) === at.get(e.from)! + 1;
   const distance = (e: Edge) => {
@@ -139,15 +159,63 @@ function routeArrows(flow: Flow, main: string[], boxes: Map<string, Box>, badges
   const edges = flow.edges
     .filter((e) => e.type === 'next')
     .sort((a, b) => Number(onMain(b)) - Number(onMain(a)) || distance(a) - distance(b));
-  const routed = edges.map((edge) => ({ edge, points: router.route(edge.from, edge.to, edge.label !== '') }));
-
   // Labels keep off the boxes, and off the badges on their edges.
-  const taken = [...boxes.values(), ...badges];
-  return routed.map(({ edge, points }) => {
-    const label = edge.label ? placeLabel(edge.label, points, taken, router) : null;
-    if (label) taken.push(label);
-    return { edge, points, label };
-  });
+  const finish = (lines: Line[]): Drawn => {
+    router.lay(lines);
+    const taken = [...boxes.values(), ...badges];
+    const arrows = edges.map((edge, i) => {
+      const { points } = lines[i]!;
+      const label = edge.label ? placeLabel(edge.label, points, taken, router) : null;
+      if (label) taken.push(label);
+      return { edge, points, label };
+    });
+    return { lines, arrows, cost: costOf({ boxes, arrows, bounds: boundsOf([...boxes.values(), ...badges], arrows) }) };
+  };
+  // Takes these arrows out and finds each a new way, in this order.
+  const reroute = (lines: Line[], again: number[]): Line[] => {
+    const next: (Line | null)[] = lines.map((line, i) => (again.includes(i) ? null : line));
+    for (const i of again) {
+      router.lay(next.filter((line): line is Line => line !== null));
+      next[i] = router.route(edges[i]!.from, edges[i]!.to, edges[i]!.label !== '');
+    }
+    return next as Line[];
+  };
+  const first: Line[] = [];
+  for (const e of edges) {
+    router.lay(first);
+    first.push(router.route(e.from, e.to, e.label !== ''));
+  }
+  return improve(finish(first), (lines, again) => finish(reroute(lines, again))).arrows;
+}
+
+type Drawn = { lines: Line[]; arrows: Arrow[]; cost: number };
+
+// An arrow only knew the ones before it, so an early one may be in the way of a
+// later one. Now that all are there, gives each a second chance, and those that
+// cross one together with it, for as long as the chart gets easier to read.
+function improve(drawn: Drawn, retry: (lines: Line[], again: number[]) => Drawn): Drawn {
+  let best = drawn;
+  const attempt = (again: number[]) => {
+    const next = retry(best.lines, again);
+    if (next.cost >= best.cost - 0.01) return false;
+    best = next;
+    return true;
+  };
+  for (let round = 0, better = true; better && round < ROUNDS; round += 1) {
+    better = false;
+    for (let i = 0; i < best.lines.length; i += 1) better = attempt([i]) || better;
+    for (const [i, k] of crossings(best.arrows)) better = attempt([i, k]) || attempt([k, i]) || better;
+  }
+  return best;
+}
+
+const ROUNDS = 4;
+
+// Which arrows cross, as pairs of places in the list.
+export function crossings(arrows: Arrow[]): [number, number][] {
+  const parts = arrows.map((a) => a.points.slice(1).map((q, i) => span(a.points[i]!, q)));
+  return parts.flatMap((a, i) => parts.flatMap((b, k): [number, number][] =>
+    (k > i && a.some((p) => b.some((q) => (p.h === 0) !== (q.h === 0) && overlaps(p, q))) ? [[i, k]] : [])));
 }
 
 const LABEL_H = 20;
