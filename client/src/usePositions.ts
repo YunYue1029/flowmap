@@ -6,13 +6,13 @@ import { send } from './api.ts';
 // Where the user put the steps. A change shows at once and is saved behind it;
 // if saving fails, the chart goes back to what is stored.
 export function usePositions(view: FlowView) {
-  const [draft, setDraft] = useState<{ positions: Positions | null } | null>(null);
-  const [failed, setFailed] = useState<{ positions: Positions | null; message: string } | null>(null);
+  const [draft, setDraft] = useState<Positions | null>(null);
+  const [failed, setFailed] = useState<{ positions: Positions; message: string } | null>(null);
   const saving = useRef(0);
   useEffect(() => { if (!saving.current) setDraft(null); }, [view]);
 
-  const save = (positions: Positions | null) => {
-    setDraft({ positions });
+  const save = (positions: Positions) => {
+    setDraft(positions);
     setFailed(null);
     saving.current += 1;
     send('PUT', `/api/projects/${view.project}/flows/${view.flow.id}/positions`, { positions }).then(
@@ -24,5 +24,5 @@ export function usePositions(view: FlowView) {
       },
     );
   };
-  return { positions: draft ? draft.positions : view.positions, save, failed };
+  return { positions: draft ?? view.positions, save, failed };
 }

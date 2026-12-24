@@ -1,7 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { FlowView, ProjectTree } from '../../server/flows.ts';
-import type { Positions } from '../../server/positions.ts';
 import { useChanges, useLoad } from './api.ts';
 import { CommitTag } from './CommitTag.tsx';
 import { Export } from './Export.tsx';
@@ -46,20 +45,11 @@ function OpenFlow({ stored, tree, selected }: { stored: FlowView; tree: ProjectT
   const { positions, save, failed } = usePositions(stored);
   const flow = useSame(stored.flow);
   const view = useMemo(() => ({ project: stored.project, flow, positions }), [stored.project, flow, positions]);
-  const [undo, setUndo] = useState<Positions | null>(null);
-  const [arranged, setArranged] = useState(0);
-  // Swaps the user's arrangement for the automatic one, and back.
-  const swap = () => {
-    save(positions ? null : undo);
-    setUndo(positions);
-    setArranged(arranged + 1);
-  };
   return (
     <>
-      <FlowChart view={view} tree={tree} selected={selected} arranged={arranged} onMove={(p) => { setUndo(null); save(p); }} />
+      <FlowChart view={view} tree={tree} selected={selected} onMove={save} />
       <div className="chart-actions">
         <Export view={view} tree={tree} />
-        {(positions || undo) && <button type="button" onClick={swap}>{positions ? 'Auto arrange' : 'Undo arrange'}</button>}
         <CommitTag commit={view.flow.commit} />
         <UsedIn links={usedIn(tree, view.project, view.flow.id)} />
       </div>

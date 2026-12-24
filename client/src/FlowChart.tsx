@@ -22,7 +22,6 @@ type ArrowEdge = Edge<{ arrow: Arrow; lit: boolean }, 'arrow'>;
 
 type FlowChartProps = {
   view: FlowView; tree: ProjectTree[]; selected: string | null;
-  arranged: number; // changes when all steps moved at once, to show the whole flow again
   onMove: (positions: Positions) => void;
 };
 
@@ -31,7 +30,7 @@ const EXTENT: [[number, number], [number, number]] = [[-3000, -3000], [3000, 300
 const nodeTypes = { step: StepBox };
 const edgeTypes = { arrow: ArrowLine };
 
-export function FlowChart({ view, tree, selected, arranged, onMove }: FlowChartProps) {
+export function FlowChart({ view, tree, selected, onMove }: FlowChartProps) {
   const { flow, project, positions } = view;
   const { setViewport, getViewport } = useReactFlow();
   const stage = useRef<HTMLDivElement>(null);
@@ -110,7 +109,6 @@ export function FlowChart({ view, tree, selected, arranged, onMove }: FlowChartP
     const zoom = Math.min(1, Math.max(0.2, Math.min((width - 2 * margin) / w, (height - 2 * margin) / h)));
     void setViewport({ x: width / 2 - (x + w / 2) * zoom, y: height / 2 - (y + h / 2) * zoom, zoom });
   }, [setViewport]);
-  useEffect(() => { if (arranged) fit(); }, [arranged, fit]);
 
   const close = useCallback(() => go(project, flow.id), [project, flow.id]);
 
